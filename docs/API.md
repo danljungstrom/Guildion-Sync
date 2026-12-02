@@ -1,0 +1,102 @@
+# Sync API: the contract the app is coded against
+
+This is what Guildion Sync sends and what it does with each answer. The web app's upload API (PR 2) should implement exactly this; the code side of the contract is one file, [`internal/api/api.go`](../internal/api/api.go), and `cmd/guildion-fake-site` is a small working server that follows it.
+
+Status: **provisional**. Nothing here has run against the real site yet.
+
+## General
+
+- Both endpoints live on the guild's own site: `https://<slug>.guildion.com` (preview: `https://<slug>.dev.guildion.com`). The app keeps the scheme and host the user typed and drops any path. It requires `https://`, except for loopback addresses (`http://localhost:3000`) for development.
+- Requests are `POST` with `Content-Type: application/json`, `Accept: application/json` and `User-Agent: guildion-sync/<version>`.
+- Every response is the site's envelope, as JSON:
+
+  ```json
+  { "success": true, "data": { } }
+  { "success": false, "error": "<user-safe message>", "code": "<ERROR_CODE>" }
+  ```
+
+- **The app acts on the HTTP status only.** `code` and `error` are shown to the user (tray, settings page, `status`) and written to the log, so `error` must be safe to show and must never contain a token. The one code the app knows by name is `guild_mismatch`; any others are free.
+- A response that is not this envelope (an HTML error page from a proxy, a login page with status 200) counts as a temporary failure, never as success.
+- **The app does not follow redirects.** A 3xx answer is a temporary failure. Serve the API on the host the user links to.
+- The app reads at most 1 MB of any response and waits at most 60 seconds for one.
+
+## Link
+
+The user opens Settings → Sync app on the guild site, presses "Link a sync app" and gets a one-time code (10 minutes, single use, bound to user + guild). They enter the site address and the code in the app.
+
+```
+POST <site>/api/sync/link
+{ "code": "<one-time code>", "label": "<device name>" }
+```
+
+`label` is the name the user gave this computer (default: its host name, at most 60 characters from the settings page). No `Authorization` header is sent.
+
+Success, `200`:
+
+```json
+{ "success": true, "data": {
+    "token": "<long-lived secret>",
+    "guild": { "name": "<in-game guild name>", "realm": "<realm>", "slug": "myguild", "siteUrl": "https://myguild.guildion.com" }
+} }
+```
+
+- `token` and `guild.name` are required; a `200` without them is treated as a failure.
+- `guild.name` and `guild.realm` are what entries are routed by (see Upload). They must be spelled the way the addon writes `guild` and `realm` into its exports, compared without regard to case. See open question 1.
+- `guild.siteUrl` is informational. The app stores the token under the address it called and only ever sends it there.
+
+Failure: any non-2xx status with the envelope. The app shows `error` to the user and stores nothing. Suggested: `400` with code `invalid_code` for a wrong, used or expired code; `429` when someone is guessing codes.
+
+Linking the same site again replaces the stored token. The app never tells the site that a token is no longer used (there is no unlink endpoint); the user revokes it on the site.
+
+## Upload
+
+One outbox entry per request.
+
+```
+POST <site>/api/sync/upload
+Authorization: Bearer <token>
+{ "id": "a1b2c3", "kind": "raid", "guild": "Test Guild", "realm": "Testrealm", "data": "GM1:eJyNUtFq..." }
+```
+
+| field | content |
+|---|---|
+| `id` | raid: 6 hex digits (the recording's session id; can be reused after old sessions are pruned). guild: 8 hex digits, a fingerprint of the roster content. |
+| `kind` | `"raid"` or `"guild"`. The app never sends a kind it does not know. |
+| `guild`, `realm` | in-game guild name and realm exactly as the addon wrote them (the app does not normalise case or spacing). |
+| `data` | the addon's export string, unchanged: `GM1:` + base64 of zlib-compressed JSON. Up to about 256 KB, so allow request bodies of 350 KB or more. |
+
+The app does not decode `data`; the server does, and it is the authority on what is inside.
+
+### Answers
+
+| status | meaning | what the app does |
+|---|---|---|
+| `200`, `data.status` = `"accepted"` | stored (new, or an update of a known raid) | remembers it as done; for a raid, shows a desktop notification |
+| `200`, `data.status` = `"duplicate"` | the server already has exactly this | remembers it as done; no notification |
+| `401` | token unknown or revoked | marks the guild "Link again" and sends nothing more for it until the user links it again |
+| `403` | the user lacks the permission (raid: `raids.manage`; guild: roster rights; checked live) | lists the entry as "refused" and tries it again once a day; carries on with the guild's other entries |
+| `422` | `guild_mismatch`, or `data` cannot be decoded | lists the entry as "rejected" and does not send it again until its `data` changes; carries on with the others |
+| `400`, `413` | malformed or too large | same as `422` |
+| `429` | slow down | stops this guild's uploads and tries again after `Retry-After` (seconds or an HTTP date; capped at 24 h), or after the backoff below if that is longer or the header is missing |
+| `5xx`, any other status, no answer, not the envelope, `200` with another `data.status` | temporary failure | stops this guild's uploads and retries with exponential backoff: 30 s, doubling to 1 h, ±20 % jitter. The count resets on the first success |
+
+Notes for the server:
+
+- **Uploads must be idempotent.** The same request can arrive twice: from two computers that share the WoW folder (Syncthing, a second PC), after a lost answer, or after the app's state file was deleted. Answer `duplicate` (or `accepted`), not an error.
+- **The same raid `id` arrives again with different `data`** when a closed raid is edited (a loot award undone). That is an update, not a conflict. If the data goes back to an earlier version, the app sends that version again.
+- **A raid `id` is only unique per recorder** and can be reused after about two weeks. Identify a raid by more than `id` (the payload has the start time and the recorder).
+- **Rosters:** the app sends a guild's newest roster when its `id` differs from the last one this site accepted from this computer. It skips older roster entries the addon still holds. The same roster `id` can come back later (a member leaves and rejoins) and is then sent again; the payload's `takenAt` tells which is newer.
+- Order: within one guild the app sends oldest first (by the addon's `at` stamp), one request at a time.
+- A `403` should not depend on the entry alone if it can be helped: after a role is granted the app's daily retry picks the entry up, and linking again (by anyone) retries refused entries at once.
+
+## What the app keeps
+
+- The token: in the OS keychain (Secret Service / Windows Credential Manager) under service `guildion-sync`, account = the site URL; in `tokens.json` (mode 0600) in the settings folder when no keychain answers or `"tokenStore": "file"` is set. Never in `config.json`, `state.json` or a log line.
+- `state.json`: per raid the SHA-256 of each accepted `data`, per guild the last accepted roster id, refused/rejected entries with the server's `code` and `error`, and per site the backoff. No export data, no tokens.
+
+## Open questions for PR 2
+
+1. **Realm spelling.** The addon writes `realm` from the game client. If the site stores a normalised realm ("PyrewoodVillage") and the addon writes the display name ("Pyrewood Village"), or the other way round, routing fails and every entry shows as "not linked". Either the link answer returns the realm exactly as the addon writes it, or we agree on a comparison that ignores spaces, hyphens and apostrophes (a one-line change in the app).
+2. **One site, several in-game guilds?** The app assumes one site = one guild name + realm. If a site can cover more (a second roster, a guild that changed its name), the link answer needs a list.
+3. **Error code spelling.** The app compares nothing but the HTTP status, so `guild_mismatch` vs `GUILD_MISMATCH` is the site's choice.
+4. **Optional later:** a `url` in the upload answer (the raid's page), so the notification can open it; a `GET /api/sync/me` to check a token without uploading.
