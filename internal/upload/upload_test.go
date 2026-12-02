@@ -217,6 +217,60 @@ func TestRouting(t *testing.T) {
 	}
 }
 
+func TestRoute(t *testing.T) {
+	g := func(name, realm string) config.Guild { return config.Guild{Name: name, Realm: realm} }
+	cases := []struct {
+		name         string
+		guilds       []config.Guild
+		guild, realm string
+		want         int // -1 = not linked
+	}{
+		{"realm given and equal", []config.Guild{g("Test Guild", "Testrealm")}, " test GUILD ", "TESTREALM", 0},
+		{"realm given and different", []config.Guild{g("Test Guild", "Testrealm")}, "Test Guild", "Elsewhere", -1},
+		{"realm spelled the other way", []config.Guild{g("Test Guild", "PyrewoodVillage")}, "Test Guild", "Pyrewood Village", 0},
+		{"apostrophe and hyphen", []config.Guild{g("Test Guild", "Azjol-Nerub"), g("Test Guild", "Kel'Thuzad")}, "Test Guild", "kelthuzad", 1},
+		{"site names no realm", []config.Guild{g("Test Guild", "")}, "Test Guild", "Whatever", 0},
+		{"site names no realm, entry has none", []config.Guild{g("Test Guild", "")}, "Test Guild", "", 0},
+		{"a guild with the realm wins over one without", []config.Guild{g("Test Guild", ""), g("Test Guild", "Testrealm")}, "Test Guild", "Testrealm", 1},
+		{"the one without takes the other realms", []config.Guild{g("Test Guild", ""), g("Test Guild", "Testrealm")}, "Test Guild", "Elsewhere", 0},
+		{"two without a realm cannot be told apart", []config.Guild{g("Test Guild", ""), g("Test Guild", "")}, "Test Guild", "Testrealm", -1},
+		{"another name", []config.Guild{g("Test Guild", "")}, "Test Guilds", "Testrealm", -1},
+		{"no guild", []config.Guild{g("", ""), g("Test Guild", "")}, "", "Testrealm", -1},
+		{"spaces inside a name count", []config.Guild{g("TestGuild", "")}, "Test Guild", "Testrealm", -1},
+	}
+	for _, c := range cases {
+		i, ok := route(c.guilds, c.guild, c.realm)
+		if got := map[bool]int{true: i, false: -1}[ok]; got != c.want {
+			t.Errorf("%s: got %d, want %d", c.name, got, c.want)
+		}
+	}
+}
+
+// A WoW: Forever site stores no realm, so its link answer has none: the guild
+// then takes its name's entries whatever realm the addon wrote, and a 403 held
+// under that realm is still found when the guild is linked again.
+func TestGuildLinkedWithoutARealm(t *testing.T) {
+	site := newFakeSite(t)
+	r := newRig(t, site)
+	r.guilds[0].Realm = ""
+	r.files["f.lua"] = []outbox.Entry{raid("000001", "GM1:one", 1)}
+	site.set(func(int, api.UploadRequest) (int, string, http.Header) { return fail(403, "forbidden", "no") })
+	if rep := r.pass(); len(rep.NotLinked) != 0 || len(rep.Held) != 1 {
+		t.Fatalf("first pass: %+v", rep)
+	}
+	if site.requests[0].Realm != "Testrealm" {
+		t.Errorf("request realm = %q, want the addon's", site.requests[0].Realm)
+	}
+	site.set(func(int, api.UploadRequest) (int, string, http.Header) { return ok("accepted") })
+	if r.pass(); site.count() != 1 {
+		t.Fatalf("a refused entry was retried at once: %d requests", site.count())
+	}
+	r.guilds[0].LinkedAt = r.guilds[0].LinkedAt.Add(time.Minute) // linked again
+	if rep := r.pass(); site.count() != 2 || len(rep.Held) != 0 {
+		t.Errorf("after linking again: %d requests, held %+v", site.count(), rep.Held)
+	}
+}
+
 func TestRaidDedupe(t *testing.T) {
 	site := newFakeSite(t)
 	r := newRig(t, site)

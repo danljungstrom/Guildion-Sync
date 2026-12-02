@@ -41,10 +41,21 @@ Success, `200`:
 ```
 
 - `token` and `guild.name` are required; a `200` without them is treated as a failure.
-- `guild.name` and `guild.realm` are what entries are routed by (see Upload). They must be spelled the way the addon writes `guild` and `realm` into its exports, compared without regard to case. See open question 1.
+- `guild.name` is what entries are routed by: the in-game guild name, as the addon writes `guild` into its exports. The app compares it trimmed and without regard to case, which is the site's own rule (`normalizeName`).
+- `guild.realm` is optional. **Send it only if the site knows the in-game realm name** (what `GetRealmName()` returns). Leave it out, `null` or `""` otherwise, and never put a WoW: Forever ruleset ("PvP", "Hardcore") there: the app would wait for entries from a realm called "PvP". See "How the app routes" below.
 - `guild.siteUrl` is informational. The app stores the token under the address it called and only ever sends it there.
 
 Failure: any non-2xx status with the envelope. The app shows `error` to the user and stores nothing. Suggested: `400` with code `invalid_code` for a wrong, used or expired code; `429` when someone is guessing codes.
+
+### How the app routes an entry to a site
+
+An outbox entry carries the `guild` and `realm` the addon read from the game (`GetGuildInfo`, `GetRealmName()`).
+
+1. Only linked guilds whose `guild.name` equals the entry's guild take part. An entry with no guild goes nowhere.
+2. A guild linked **with** a realm takes the entry if the realms are equal, ignoring case, spaces, hyphens and apostrophes ("Pyrewood Village" = "PyrewoodVillage").
+3. Otherwise a guild linked **without** a realm takes it, whatever the entry's realm, if it is the only such guild of that name. Two realm-less links of one guild name cannot be told apart, and the entry stays "not linked".
+
+So for WoW: Forever, where the site stores a ruleset in `metadata.server` and no realm, the guild name alone routes, and the server's `guild_mismatch` check (name only today) is the second line. The realm the addon wrote is still sent with every upload.
 
 Linking the same site again replaces the stored token. The app never tells the site that a token is no longer used (there is no unlink endpoint); the user revokes it on the site.
 
@@ -96,7 +107,7 @@ Notes for the server:
 
 ## Open questions for PR 2
 
-1. **Realm spelling.** The addon writes `realm` from the game client. If the site stores a normalised realm ("PyrewoodVillage") and the addon writes the display name ("Pyrewood Village"), or the other way round, routing fails and every entry shows as "not linked". Either the link answer returns the realm exactly as the addon writes it, or we agree on a comparison that ignores spaces, hyphens and apostrophes (a one-line change in the app).
+1. **Realm.** Settled on the app's side (see "How the app routes"). The web app has no realm for a Forever guild (`metadata.server` holds a ruleset) and compares guild names only (`lib/addon/match-raid-log.ts`), so the link answer should carry no realm for Forever. What that leaves open: two guilds with the same name on different Forever realms look alike to both the app and the site. If that ever matters, the site can remember the realm of the first upload it accepts and answer `guild_mismatch` for another.
 2. **One site, several in-game guilds?** The app assumes one site = one guild name + realm. If a site can cover more (a second roster, a guild that changed its name), the link answer needs a list.
 3. **Error code spelling.** The app compares nothing but the HTTP status, so `guild_mismatch` vs `GUILD_MISMATCH` is the site's choice.
 4. **Optional later:** a `url` in the upload answer (the raid's page), so the notification can open it; a `GET /api/sync/me` to check a token without uploading.

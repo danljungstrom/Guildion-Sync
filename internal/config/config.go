@@ -25,8 +25,16 @@ type Guild struct {
 	SiteURL  string    `json:"siteUrl"` // e.g. https://myguild.guildion.com
 	Slug     string    `json:"slug"`
 	Name     string    `json:"name"`  // in-game guild name, used for routing
-	Realm    string    `json:"realm"` // in-game realm, used for routing
+	Realm    string    `json:"realm"` // in-game realm; empty = the site names none, route by name alone
 	LinkedAt time.Time `json:"linkedAt"`
+}
+
+// Title is the guild as shown to the user: "Name (Realm)", or the name alone.
+func (g Guild) Title() string {
+	if g.Realm == "" {
+		return g.Name
+	}
+	return g.Name + " (" + g.Realm + ")"
 }
 
 // Config is the content of config.json. The zero value is a usable default.

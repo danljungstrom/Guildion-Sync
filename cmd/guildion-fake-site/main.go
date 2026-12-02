@@ -34,7 +34,7 @@ func main() {
 	addr := flag.String("addr", "127.0.0.1:8787", "address to listen on")
 	s := &server{seen: map[string]bool{}}
 	flag.StringVar(&s.guild, "guild", "Test Guild", "in-game guild name the site belongs to")
-	flag.StringVar(&s.realm, "realm", "Testrealm", "in-game realm")
+	flag.StringVar(&s.realm, "realm", "Testrealm", "in-game realm (\"\" = none, as a WoW: Forever site: any realm is taken)")
 	flag.StringVar(&s.code, "code", "TEST-CODE", "the one-time link code (reusable here)")
 	flag.IntVar(&s.fail, "fail", 0, "answer every upload with this HTTP status (401, 403, 422, 429, 500) instead of accepting it")
 	flag.Parse()
@@ -92,7 +92,7 @@ func (s *server) upload(w http.ResponseWriter, r *http.Request) {
 		refuse(w, s.fail, fmt.Sprintf("fake_%d", s.fail), fmt.Sprintf("The fake site was started with --fail %d.", s.fail))
 		return
 	}
-	if !strings.EqualFold(req.Guild, s.guild) || !strings.EqualFold(req.Realm, s.realm) {
+	if !strings.EqualFold(req.Guild, s.guild) || (s.realm != "" && !strings.EqualFold(req.Realm, s.realm)) {
 		refuse(w, http.StatusUnprocessableEntity, "guild_mismatch", "This export belongs to another guild.")
 		return
 	}

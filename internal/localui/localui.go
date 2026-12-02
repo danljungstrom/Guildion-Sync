@@ -210,7 +210,7 @@ func (u *UI) handle(w http.ResponseWriter, r *http.Request, action string) {
 			if err != nil {
 				v.LinkError = err.Error()
 			} else {
-				v.LinkOK = "Linked " + g.Name + " (" + g.Realm + "). Raid logs and rosters for this guild now upload by themselves."
+				v.LinkOK = "Linked " + g.Title() + ". Raid logs and rosters for this guild now upload by themselves."
 				v.Site = ""
 			}
 		case "unlink":

@@ -120,7 +120,7 @@ func New(dir, version string, log *slog.Logger) (*App, error) {
 		notify := a.Notify
 		a.mu.Unlock()
 		if notify != nil && !quiet {
-			notify("Raid log uploaded", g.Name+" ("+g.Realm+")")
+			notify("Raid log uploaded", g.Title())
 		}
 	}
 	return a, nil

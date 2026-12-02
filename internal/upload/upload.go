@@ -25,6 +25,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/danljungstrom/Guildion-Sync/internal/api"
 	"github.com/danljungstrom/Guildion-Sync/internal/config"
@@ -177,14 +178,8 @@ func (e *Engine) Process(ctx context.Context, in Input) Report {
 	rep := Report{At: now, Files: len(in.Files), Paused: in.Paused}
 	dirty := false
 
-	byKey := map[string]int{}
-	for i, g := range in.Guilds {
+	for _, g := range in.Guilds {
 		rep.Guilds = append(rep.Guilds, GuildStatus{Guild: g})
-		if k := outbox.GuildKey(g.Name, g.Realm); g.Name != "" {
-			if _, dup := byKey[k]; !dup {
-				byKey[k] = i
-			}
-		}
 	}
 
 	// A guild linked (again) since the last pass starts clean: no "link
@@ -203,9 +198,8 @@ func (e *Engine) Process(ctx context.Context, in Input) Report {
 			continue
 		}
 		*site = store.Site{LinkSeen: g.LinkedAt, LastUpload: site.LastUpload, LastRaid: site.LastRaid}
-		gk := outbox.GuildKey(g.Name, g.Realm)
 		for k, h := range st.Held {
-			if h.Status == store.HeldRefused && (strings.HasPrefix(k, outbox.KindRaid+"|"+gk+"|") || strings.HasPrefix(k, outbox.KindGuild+"|"+gk+"|")) {
+			if h.Status == store.HeldRefused && heldFor(k, g) {
 				delete(st.Held, k)
 			}
 		}
@@ -231,8 +225,8 @@ func (e *Engine) Process(ctx context.Context, in Input) Report {
 				continue
 			}
 			gk := en.GuildKey()
-			gi, linked := byKey[gk]
-			if en.Guild == "" || !linked {
+			gi, linked := route(in.Guilds, en.Guild, en.Realm)
+			if !linked {
 				if k := en.Kind + "|" + gk + "|" + en.ID; !notLinked[k] {
 					notLinked[k] = true
 					rep.NotLinked = append(rep.NotLinked, Skipped{Kind: en.Kind, ID: en.ID, Guild: en.Guild, Realm: en.Realm, Reason: "not linked"})
@@ -504,6 +498,64 @@ func (e *Engine) logger() *slog.Logger {
 }
 
 func heldKey(kind, guildKey, id string) string { return kind + "|" + guildKey + "|" + id }
+
+// route picks the linked guild an entry recorded for guild + realm belongs to.
+//
+// The guild name must match (case and outer spaces aside, as the site
+// compares it). The realm decides only when the link told us one: a guild
+// linked with a realm takes that realm's entries, a guild linked without one
+// (WoW: Forever sites store no realm) takes the name on any realm, provided
+// no other linked guild claims it. Two realm-less guilds of one name cannot
+// be told apart, so neither gets the entry.
+func route(guilds []config.Guild, guild, realm string) (int, bool) {
+	name := nameKey(guild)
+	if name == "" {
+		return 0, false
+	}
+	open, opens := 0, 0
+	for i, g := range guilds {
+		if nameKey(g.Name) != name {
+			continue
+		}
+		if rk := realmKey(g.Realm); rk == "" {
+			if opens == 0 {
+				open = i
+			}
+			opens++
+		} else if rk == realmKey(realm) {
+			return i, true
+		}
+	}
+	return open, opens == 1
+}
+
+func nameKey(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
+
+// realmKey compares realms the way the game's two spellings differ:
+// "Pyrewood Village" (display) and "PyrewoodVillage" (normalised) are one.
+func realmKey(s string) string {
+	return strings.Map(func(r rune) rune {
+		switch r {
+		case ' ', '-', '\'', '\u2019':
+			return -1
+		}
+		return unicode.ToLower(r)
+	}, s)
+}
+
+// heldFor reports whether a held entry's key belongs to linked guild g.
+func heldFor(key string, g config.Guild) bool {
+	parts := strings.SplitN(key, "|", 3)
+	if len(parts) != 3 {
+		return false
+	}
+	at := strings.LastIndex(parts[1], "@")
+	if at < 0 || nameKey(g.Name) == "" || parts[1][:at] != nameKey(g.Name) {
+		return false
+	}
+	rk := realmKey(g.Realm)
+	return rk == "" || rk == realmKey(parts[1][at+1:])
+}
 
 // settle notes that file holds sha for a raid and nothing is owed for it.
 func settle(st *store.State, file, key, sha string) (changed bool) {

@@ -174,7 +174,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stderr, "link failed:", err)
 			return 1
 		}
-		fmt.Fprintf(stdout, "Linked %s (%s) at %s. The token is stored in the %s.\n", g.Name, g.Realm, g.SiteURL, tokenPlace(a.Tokens.Where()))
+		fmt.Fprintf(stdout, "Linked %s at %s. The token is stored in the %s.\n", g.Title(), g.SiteURL, tokenPlace(a.Tokens.Where()))
 		return 0
 	case "unlink":
 		if *site == "" {
@@ -293,7 +293,7 @@ func printStatus(ctx context.Context, a *app.App, w io.Writer) {
 	fmt.Fprintf(w, "\nLinked guilds: %d\n", len(rep.Guilds))
 	now := time.Now()
 	for _, g := range rep.Guilds {
-		fmt.Fprintf(w, "   %s (%s) at %s\n      %s\n", g.Guild.Name, g.Guild.Realm, g.Guild.SiteURL, localui.StatusLine(g, rep.Paused, now))
+		fmt.Fprintf(w, "   %s at %s\n      %s\n", g.Guild.Title(), g.Guild.SiteURL, localui.StatusLine(g, rep.Paused, now))
 	}
 	fmt.Fprintf(w, "\nOutbox entries read: %d\n", rep.Entries)
 	fmt.Fprintf(w, "   would upload now:   %d\n", rep.Waiting())
