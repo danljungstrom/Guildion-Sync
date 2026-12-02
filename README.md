@@ -8,7 +8,7 @@ WoW addons cannot use the network. The game writes an addon's data to disk on `/
 
 ## Install
 
-**Linux**: unpack the release archive and put `guildion-sync` somewhere on your `PATH` (`~/.local/bin`). Arch-based: the `guildion-sync-bin` AUR package (see `packaging/aur`). The tray needs a desktop with StatusNotifierItem support: KDE Plasma has it, GNOME needs the AppIndicator extension. To start it at login, copy `packaging/guildion-sync.desktop` to `~/.config/autostart/`.
+**Linux**: unpack the release archive and put `guildion-sync` somewhere on your `PATH` (`~/.local/bin`). Arch-based: the `guildion-sync-bin` AUR package (see `packaging/aur`). The tray needs a desktop with StatusNotifierItem support: KDE Plasma has it, GNOME needs the AppIndicator extension. To start it at login, copy `packaging/guildion-sync.desktop` to `~/.config/autostart/` (its icon is `packaging/guildion-sync.png`; put it in `~/.local/share/icons/hicolor/128x128/apps/` if you want it in menus).
 
 **Windows**: unpack the zip and run `guildion-sync.exe`. The build is not signed yet, so SmartScreen will ask once. To start it at login, put a shortcut in `shell:startup`.
 
@@ -23,7 +23,7 @@ You need the addon (0.8.0 or newer) and an account on your guild's site with the
 
 The page is served by the app itself on `127.0.0.1` under a random address and closes after ten minutes. From then on, each time the game saves (`/reload`, logout, exit) new raid logs and roster changes go up by themselves, with a desktop notification per raid log.
 
-Entries are matched to a linked guild by in-game guild name and realm. A raid recorded outside a guild, or for a guild you have not linked, is listed as "not linked" and stays in the addon.
+Entries are matched to a linked guild by in-game guild name (case does not matter). If the site also names a realm, the realm must match too; a WoW: Forever site names none. A raid recorded outside a guild, or for a guild you have not linked, is listed as "not linked" and stays in the addon.
 
 ### Tray menu
 
@@ -119,4 +119,4 @@ Layout: `internal/savedvars` (reader for the Lua the game writes; no Lua VM), `o
 
 ## Licence
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). The icon is the Guildion addon's coin, drawn around "Spartan helmet" by Delapouite (game-icons.net, CC BY 3.0); see [internal/tray/CREDITS.txt](internal/tray/CREDITS.txt).

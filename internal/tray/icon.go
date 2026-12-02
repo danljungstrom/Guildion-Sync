@@ -2,81 +2,78 @@ package tray
 
 import (
 	"bytes"
+	_ "embed"
 	"encoding/binary"
 	"image"
 	"image/color"
+	"image/draw"
 	"image/png"
 	"math"
 	"runtime"
+	"sync"
 )
 
 // State picks the icon's look.
 type State int
 
 const (
-	StateOK        State = iota // gold coin
+	StateOK        State = iota // the coin
 	StatePaused                 // grey coin
-	StateAttention              // gold coin with a red dot: link again, refused, no WoW folder
+	StateAttention              // the coin with a red dot: link again, refused, no WoW folder
 )
 
-// The icon is drawn in code (a coin with an upload arrow) so the repository
-// carries no binary art; a designed logo can replace render() later.
-type rgb struct{ r, g, b float64 }
+// The icon is the Guildion addon's coin (see CREDITS.txt), embedded at 128 px
+// and scaled down here; the state is drawn onto it.
+//
+//go:embed coin.png
+var coinPNG []byte
 
-var (
-	gold    = rgb{0xe3, 0xaa, 0x2c}
-	rim     = rgb{0xa8, 0x77, 0x12}
-	grey    = rgb{0x9a, 0xa1, 0xad}
-	greyRim = rgb{0x6b, 0x72, 0x7d}
-	ink     = rgb{0x24, 0x19, 0x04}
-	red     = rgb{0xef, 0x44, 0x44}
-)
+var coin = sync.OnceValue(func() *image.NRGBA {
+	src, err := png.Decode(bytes.NewReader(coinPNG))
+	if err != nil {
+		panic("tray: embedded coin.png: " + err.Error())
+	}
+	img := image.NewNRGBA(src.Bounds())
+	draw.Draw(img, img.Bounds(), src, src.Bounds().Min, draw.Src)
+	return img
+})
 
-// shape returns the colour and coverage of the point (x, y) in the unit square.
-func shape(x, y float64, st State) (rgb, bool) {
-	if st == StateAttention && math.Hypot(x-0.77, y-0.77) <= 0.21 {
-		return red, true
-	}
-	face, edge := gold, rim
-	if st == StatePaused {
-		face, edge = grey, greyRim
-	}
-	d := math.Hypot(x-0.5, y-0.5)
-	switch {
-	case d > 0.48:
-		return rgb{}, false
-	case d > 0.41:
-		return edge, true
-	}
-	// Upload arrow: a triangle head on a shaft.
-	if y >= 0.22 && y <= 0.47 && math.Abs(x-0.5) <= (y-0.22)/0.25*0.21 {
-		return ink, true
-	}
-	if y > 0.47 && y <= 0.74 && math.Abs(x-0.5) <= 0.065 {
-		return ink, true
-	}
-	return face, true
-}
+const coinSize = 128
 
+// render scales the coin to size (a divisor of 128) and applies the state:
+// grey when paused, a red dot in the corner when something needs the user.
 func render(size int, st State) *image.NRGBA {
-	const ss = 4 // supersampling per axis
+	src := coin()
+	f := coinSize / size
 	img := image.NewNRGBA(image.Rect(0, 0, size, size))
 	for py := 0; py < size; py++ {
 		for px := 0; px < size; px++ {
+			// Box filter over f x f source pixels, weighted by alpha.
 			var r, g, b, a float64
-			for sy := 0; sy < ss; sy++ {
-				for sx := 0; sx < ss; sx++ {
-					x := (float64(px) + (float64(sx)+0.5)/ss) / float64(size)
-					y := (float64(py) + (float64(sy)+0.5)/ss) / float64(size)
-					if c, ok := shape(x, y, st); ok {
-						r, g, b, a = r+c.r, g+c.g, b+c.b, a+1
-					}
+			for sy := 0; sy < f; sy++ {
+				for sx := 0; sx < f; sx++ {
+					c := src.NRGBAAt(px*f+sx, py*f+sy)
+					w := float64(c.A)
+					r, g, b, a = r+float64(c.R)*w, g+float64(c.G)*w, b+float64(c.B)*w, a+w
 				}
 			}
-			if a == 0 {
-				continue
+			if a > 0 {
+				r, g, b = r/a, g/a, b/a
 			}
-			img.SetNRGBA(px, py, color.NRGBA{uint8(r / a), uint8(g / a), uint8(b / a), uint8(a / (ss * ss) * 255)})
+			alpha := a / float64(f*f)
+			if st == StatePaused {
+				y := 0.299*r + 0.587*g + 0.114*b
+				r, g, b = y, y, y
+			}
+			if st == StateAttention {
+				// Red dot, bottom right, with a soft edge one pixel wide.
+				x, yy := (float64(px)+0.5)/float64(size), (float64(py)+0.5)/float64(size)
+				cover := (0.19 - math.Hypot(x-0.79, yy-0.79)) * float64(size)
+				cover = math.Max(0, math.Min(1, cover+0.5))
+				r, g, b = r+(0xef-r)*cover, g+(0x44-g)*cover, b+(0x44-b)*cover
+				alpha += (255 - alpha) * cover
+			}
+			img.SetNRGBA(px, py, color.NRGBA{uint8(r + 0.5), uint8(g + 0.5), uint8(b + 0.5), uint8(alpha + 0.5)})
 		}
 	}
 	return img
