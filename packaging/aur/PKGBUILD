@@ -1,0 +1,30 @@
+# Maintainer: danljungstrom <https://github.com/danljungstrom>
+#
+# Template: set pkgver to the release, then `updpkgsums && makepkg --printsrcinfo > .SRCINFO`.
+pkgname=guildion-sync-bin
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Uploads the Guildion WoW addon's raid logs and guild rosters to a Guildion guild site (tray app and headless)"
+arch=('x86_64' 'aarch64')
+url="https://github.com/danljungstrom/Guildion-Sync"
+license=('MIT')
+depends=()
+optdepends=('xdg-utils: open the link and settings page in the browser'
+            'org.freedesktop.secrets: keep tokens in the system keychain instead of a file')
+provides=('guildion-sync')
+conflicts=('guildion-sync')
+source_x86_64=("guildion-sync_${pkgver}_linux_amd64.tar.gz::${url}/releases/download/v${pkgver}/guildion-sync_${pkgver}_linux_amd64.tar.gz")
+source_aarch64=("guildion-sync_${pkgver}_linux_arm64.tar.gz::${url}/releases/download/v${pkgver}/guildion-sync_${pkgver}_linux_arm64.tar.gz")
+sha256sums_x86_64=('SKIP')
+sha256sums_aarch64=('SKIP')
+
+package() {
+  install -Dm755 guildion-sync "${pkgdir}/usr/bin/guildion-sync"
+  install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+  install -Dm644 README.md "${pkgdir}/usr/share/doc/${pkgname}/README.md"
+  install -Dm644 docs/API.md "${pkgdir}/usr/share/doc/${pkgname}/API.md"
+  install -Dm644 packaging/guildion-sync.desktop "${pkgdir}/usr/share/applications/guildion-sync.desktop"
+  # The packaged unit runs the packaged binary.
+  sed 's|%h/.local/bin/guildion-sync|/usr/bin/guildion-sync|' packaging/systemd/guildion-sync.service |
+    install -Dm644 /dev/stdin "${pkgdir}/usr/lib/systemd/user/guildion-sync.service"
+}

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Guildion Sync
+Comment=Uploads the Guildion addon's raid logs and rosters
+Exec=guildion-sync
+Icon=folder-sync
+Terminal=false
+Categories=Utility;
+X-GNOME-Autostart-enabled=true

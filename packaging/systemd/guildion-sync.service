@@ -1,0 +1,21 @@
+# Guildion Sync without a tray, as a systemd user service.
+#
+#   cp guildion-sync.service ~/.config/systemd/user/
+#   guildion-sync link --site https://myguild.guildion.com --code <code>
+#   systemctl --user enable --now guildion-sync
+#
+# On a server with nobody logged in, also: loginctl enable-linger <user>
+[Unit]
+Description=Guildion Sync (uploads the Guildion addon's raid logs and rosters)
+Documentation=https://github.com/danljungstrom/Guildion-Sync
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=%h/.local/bin/guildion-sync --headless
+Restart=on-failure
+RestartSec=30
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

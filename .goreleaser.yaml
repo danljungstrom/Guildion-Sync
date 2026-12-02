@@ -1,0 +1,61 @@
+# Release build: Linux tarballs and a Windows zip, all without cgo.
+#   goreleaser release --snapshot --clean     # local trial, nothing is published
+version: 2
+project_name: guildion-sync
+
+before:
+  hooks:
+    - go mod tidy
+    - go vet ./...
+    - go test ./...
+
+builds:
+  - id: linux
+    main: ./cmd/guildion-sync
+    binary: guildion-sync
+    env: [CGO_ENABLED=0]
+    goos: [linux]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags: ["-s -w -X main.version={{ .Version }}"]
+  - id: windows
+    main: ./cmd/guildion-sync
+    binary: guildion-sync
+    env: [CGO_ENABLED=0]
+    goos: [windows]
+    goarch: [amd64]
+    flags: [-trimpath]
+    # A GUI program: no console window behind the tray. It attaches to the
+    # terminal it was started from, so `status` and `link` still print.
+    ldflags: ["-s -w -H windowsgui -X main.version={{ .Version }}"]
+
+archives:
+  - id: default
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files:
+      - LICENSE
+      - README.md
+      - docs/API.md
+      - packaging/guildion-sync.desktop
+      - packaging/systemd/guildion-sync.service
+
+checksum:
+  name_template: checksums.txt
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-dev"
+
+changelog:
+  use: git
+  filters:
+    exclude: ["^docs:", "^test:", "^chore:"]
+
+release:
+  github:
+    owner: danljungstrom
+    name: Guildion-Sync
+  draft: true
