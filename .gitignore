@@ -1,0 +1,10 @@
+/dist/
+/guildion-sync
+/guildion-sync.exe
+/guildion-fake-site
+*.test
+*.out
+# never commit real saved variables or app state
+/testdata-real/
+tokens.json
+state.json
