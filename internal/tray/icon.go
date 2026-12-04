@@ -2,7 +2,6 @@ package tray
 
 import (
 	"bytes"
-	_ "embed"
 	"encoding/binary"
 	"image"
 	"image/color"
@@ -11,6 +10,8 @@ import (
 	"math"
 	"runtime"
 	"sync"
+
+	"github.com/danljungstrom/Guildion-Sync/internal/brand"
 )
 
 // State picks the icon's look.
@@ -22,11 +23,9 @@ const (
 	StateAttention              // the coin with a red dot: link again, refused, no WoW folder
 )
 
-// The icon is the Guildion addon's coin (see CREDITS.txt), embedded at 128 px
-// and scaled down here; the state is drawn onto it.
-//
-//go:embed coin.png
-var coinPNG []byte
+// The icon is the Guildion addon's coin (internal/brand), 128 px, scaled down
+// here; the state is drawn onto it.
+var coinPNG = brand.CoinPNG
 
 var coin = sync.OnceValue(func() *image.NRGBA {
 	src, err := png.Decode(bytes.NewReader(coinPNG))

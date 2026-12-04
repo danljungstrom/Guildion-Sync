@@ -25,9 +25,11 @@ const maxGuilds = 8
 // Tray wires the menu to the app.
 type Tray struct {
 	App     *app.App
-	UI      *localui.UI
 	Updates *update.Checker // nil = never check
 	Log     *slog.Logger
+	// Show opens the app's window on a section ("", "link", "game",
+	// "settings").
+	Show func(section string)
 	// Open opens a URL in the browser.
 	Open func(url string) error
 	// Stop ends the app's loop; called on Quit.
@@ -55,6 +57,7 @@ func (t *Tray) ready(ctx context.Context) {
 
 	status := systray.AddMenuItem("Guildion Sync", "")
 	status.Disable()
+	window := systray.AddMenuItem("Open Guildion Sync", "")
 	systray.AddSeparator()
 	slots := make([]*guildSlot, maxGuilds)
 	for i := range slots {
@@ -69,22 +72,14 @@ func (t *Tray) ready(ctx context.Context) {
 	notLinked.Hide()
 	systray.AddSeparator()
 	link := systray.AddMenuItem("Link a guild...", "")
-	settings := systray.AddMenuItem("WoW folder and settings...", "")
+	settings := systray.AddMenuItem("Settings...", "")
 	pause := systray.AddMenuItemCheckbox("Pause uploads", "", t.App.Config().Paused)
 	updateItem := systray.AddMenuItem("", "")
 	updateItem.Hide()
 	systray.AddSeparator()
 	quit := systray.AddMenuItem("Quit", "")
 
-	openUI := func(section string) {
-		url, err := t.UI.URL(section)
-		if err == nil {
-			err = t.Open(url)
-		}
-		if err != nil {
-			t.Log.Error("the settings page could not be opened", "error", err)
-		}
-	}
+	openUI := t.Show
 	systray.SetOnTapped(func() { openUI("") })
 
 	dirty := make(chan struct{}, 1)
@@ -99,16 +94,9 @@ func (t *Tray) ready(ctx context.Context) {
 		snap := t.App.Snapshot()
 		now := time.Now()
 		state := StateOK
-		switch {
-		case len(snap.Installs) == 0:
-			status.SetTitle("WoW: Forever not found - choose the folder")
+		status.SetTitle(localui.State(snap))
+		if len(snap.Installs) == 0 {
 			state = StateAttention
-		case len(snap.Config.Guilds) == 0:
-			status.SetTitle("No guild linked yet")
-		case snap.Config.Paused:
-			status.SetTitle("Paused")
-		default:
-			status.SetTitle("Watching " + plural(len(snap.Files), "addon file", "addon files"))
 		}
 		for i, s := range slots {
 			if i >= len(snap.Config.Guilds) {
@@ -211,8 +199,10 @@ func (t *Tray) ready(ctx context.Context) {
 				}
 			case <-link.ClickedCh:
 				openUI("link")
+			case <-window.ClickedCh:
+				openUI("")
 			case <-settings.ClickedCh:
-				openUI("folder")
+				openUI("settings")
 			case <-notLinked.ClickedCh:
 				openUI("link")
 			case <-updateItem.ClickedCh:

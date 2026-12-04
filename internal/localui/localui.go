@@ -1,12 +1,13 @@
-// Package localui is the app's only input window: a small page served on
-// 127.0.0.1 and opened in the user's browser, for linking a guild (site
-// address + one-time code) and for the settings a tray menu cannot hold
-// (choosing the WoW folder).
+// Package localui is the app's window: a small page served on 127.0.0.1
+// and shown in a window of the app's own (package window: the system's web
+// view), or in the browser where there is none. It links a guild (site
+// address + one-time code), shows what the app sees and holds the settings.
+// It wears the Guildion addon's look (palette, fonts, coin), so the two read
+// as one suite.
 //
-// Why a local page and not zenity/kdialog or a GUI toolkit: it is the one
-// option that behaves the same on KDE, GNOME and Windows, needs nothing
-// installed, keeps the binary free of cgo, and can show two fields plus an
-// error message in one form (kdialog cannot; zenity is not on Windows).
+// Why a page and not a GUI toolkit: the system web view is already on every
+// desktop it targets, the binary stays free of cgo, the same page works in a
+// browser as a fallback, and it can use the addon's own fonts and colours.
 //
 // The page is reachable only from this machine and only with the link the
 // app opened: the listener is bound to 127.0.0.1 on a random port, every URL
@@ -22,15 +23,18 @@ import (
 	"encoding/hex"
 	"errors"
 	"html/template"
+	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/danljungstrom/Guildion-Sync/internal/app"
+	"github.com/danljungstrom/Guildion-Sync/internal/brand"
 	"github.com/danljungstrom/Guildion-Sync/internal/config"
 	"github.com/danljungstrom/Guildion-Sync/internal/upload"
 )
@@ -38,10 +42,27 @@ import (
 // IdleTimeout is how long the page stays up without a request.
 const IdleTimeout = 10 * time.Minute
 
-//go:embed page.html
+//go:embed page.html assets
 var pageFS embed.FS
 
 var page = template.Must(template.New("page.html").ParseFS(pageFS, "page.html"))
+
+// assets are the page's stylesheet, script and fonts, plus the coin.
+var assets = func() http.Handler {
+	sub, err := fs.Sub(pageFS, "assets")
+	if err != nil {
+		panic(err)
+	}
+	files := http.FileServer(http.FS(sub))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "coin.png" {
+			w.Header().Set("Content-Type", "image/png")
+			_, _ = w.Write(brand.CoinPNG)
+			return
+		}
+		files.ServeHTTP(w, r)
+	})
+}()
 
 // Backend is the part of the app the page drives.
 type Backend interface {
@@ -50,6 +71,9 @@ type Backend interface {
 	Unlink(siteURL string) error
 	AddWoWDir(path string) (string, error)
 	SetIncludeDev(on bool) error
+	SetPaused(paused bool) error
+	SetNotifications(on bool) error
+	SetUpdateCheck(on bool) error
 }
 
 // UI serves the page on demand.
@@ -57,6 +81,8 @@ type UI struct {
 	Backend Backend
 	Version string
 	Log     *slog.Logger
+	// OpenExternal opens a linked guild's site in the browser ("Open site").
+	OpenExternal func(url string) error
 
 	mu     sync.Mutex
 	server *http.Server
@@ -146,7 +172,7 @@ func (u *UI) guard(host, prefix string, next func(w http.ResponseWriter, r *http
 		h.Set("Referrer-Policy", "no-referrer")
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("X-Content-Type-Options", "nosniff")
-		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+		h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
 		if r.Host != host {
 			http.Error(w, "not found", http.StatusNotFound)
 			return
@@ -164,7 +190,14 @@ func (u *UI) guard(host, prefix string, next func(w http.ResponseWriter, r *http
 			u.touch()
 		}
 		u.mu.Unlock()
-		next(w, r, strings.TrimPrefix(r.URL.Path, prefix))
+		action := strings.TrimPrefix(r.URL.Path, prefix)
+		if rest, ok := strings.CutPrefix(action, "assets/"); ok && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
+			r2 := r.Clone(r.Context())
+			r2.URL.Path = rest
+			assets.ServeHTTP(w, r2)
+			return
+		}
+		next(w, r, action)
 	}
 }
 
@@ -172,17 +205,22 @@ type view struct {
 	Version   string
 	Snapshot  app.Snapshot
 	Guilds    []guildView
+	State     string // the banner's one line, as the tray's first item
+	TokensIn  string
+	PathHint  string
 	Label     string
 	Site      string // what was typed, shown again after an error
 	LinkError string
 	LinkOK    string
 	DirError  string
 	DirOK     string
+	SetError  string
 	Notice    string
 }
 
 type guildView struct {
 	Name, Realm, SiteURL, Status string
+	Dot                          string // "" all well, "warn" waiting, "bad" needs the user, "idle" nothing yet
 }
 
 func (u *UI) handle(w http.ResponseWriter, r *http.Request, action string) {
@@ -226,9 +264,31 @@ func (u *UI) handle(w http.ResponseWriter, r *http.Request, action string) {
 			} else {
 				v.DirOK = "Added " + dir
 			}
-		case "dev":
-			if err := u.Backend.SetIncludeDev(r.PostFormValue("on") == "1"); err != nil {
-				v.DirError = err.Error()
+		case "dev", "pause", "notify", "updates":
+			on := r.PostFormValue("on") == "1"
+			set := map[string]func(bool) error{
+				"dev": u.Backend.SetIncludeDev, "pause": u.Backend.SetPaused,
+				"notify": u.Backend.SetNotifications, "updates": u.Backend.SetUpdateCheck,
+			}[action]
+			if err := set(on); err != nil {
+				v.SetError = err.Error()
+			}
+		case "open":
+			// Only a linked guild's own address: the page cannot be made to
+			// open anything else.
+			site := r.PostFormValue("site")
+			known := false
+			for _, g := range u.Backend.Snapshot().Config.Guilds {
+				known = known || g.SiteURL == site
+			}
+			switch {
+			case !known:
+				v.Notice = "That guild is not linked on this computer."
+			case u.OpenExternal == nil:
+			default:
+				if err := u.OpenExternal(site); err != nil {
+					v.Notice = "The browser could not be opened: " + err.Error()
+				}
 			}
 		default:
 			http.Error(w, "not found", http.StatusNotFound)
@@ -236,11 +296,21 @@ func (u *UI) handle(w http.ResponseWriter, r *http.Request, action string) {
 		}
 	}
 	v.Snapshot = u.Backend.Snapshot()
+	v.State = State(v.Snapshot)
+	v.TokensIn = "system keychain"
+	if v.Snapshot.TokensIn == "file" {
+		v.TokensIn = "tokens.json file in the settings folder, readable only by you"
+	}
+	v.PathHint = "/home/you/Games/battlenet/drive_c/Program Files (x86)/World of Warcraft"
+	if runtime.GOOS == "windows" {
+		v.PathHint = `C:\Program Files (x86)\World of Warcraft`
+	}
 	for _, g := range v.Snapshot.Config.Guilds {
-		gv := guildView{Name: g.Name, Realm: g.Realm, SiteURL: g.SiteURL}
+		gv := guildView{Name: g.Name, Realm: g.Realm, SiteURL: g.SiteURL, Status: "nothing uploaded yet", Dot: "idle"}
 		for _, s := range v.Snapshot.Report.Guilds {
 			if s.Guild.SiteURL == g.SiteURL {
 				gv.Status = StatusLine(s, v.Snapshot.Report.Paused, time.Now())
+				gv.Dot = dot(s)
 			}
 		}
 		v.Guilds = append(v.Guilds, gv)
@@ -249,6 +319,32 @@ func (u *UI) handle(w http.ResponseWriter, r *http.Request, action string) {
 	if err := page.Execute(w, v); err != nil && u.Log != nil {
 		u.Log.Warn("settings page could not be written", "error", err)
 	}
+}
+
+// State is the app's one-line state, shared with the tray's first item.
+func State(snap app.Snapshot) string {
+	switch {
+	case len(snap.Installs) == 0:
+		return "WoW: Forever not found - choose the folder"
+	case len(snap.Config.Guilds) == 0:
+		return "No guild linked yet"
+	case snap.Config.Paused:
+		return "Paused"
+	default:
+		return "Watching " + plural(len(snap.Files), "addon file", "addon files")
+	}
+}
+
+func dot(s upload.GuildStatus) string {
+	switch {
+	case s.NeedsRelink || s.Refused > 0 || s.Rejected > 0:
+		return "bad"
+	case s.Waiting > 0:
+		return "warn"
+	case s.LastUpload.IsZero():
+		return "idle"
+	}
+	return ""
 }
 
 // StatusLine is the one-line state of a guild, shared with the tray:

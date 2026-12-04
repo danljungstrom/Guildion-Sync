@@ -477,6 +477,16 @@ func (a *App) SetIncludeDev(on bool) error {
 	return a.update(func(c *config.Config) error { c.IncludeDev = on; return nil })
 }
 
+// SetNotifications turns the desktop notification per accepted raid log on or off.
+func (a *App) SetNotifications(on bool) error {
+	return a.update(func(c *config.Config) error { c.NoNotifications = !on; return nil })
+}
+
+// SetUpdateCheck turns the daily look at the latest release on or off.
+func (a *App) SetUpdateCheck(on bool) error {
+	return a.update(func(c *config.Config) error { c.NoUpdateCheck = !on; return nil })
+}
+
 // AddWoWDir remembers a folder the user chose and returns the _forever_
 // folder it resolved to.
 func (a *App) AddWoWDir(path string) (string, error) {

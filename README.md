@@ -2,26 +2,28 @@
 
 Uploads what the [Guildion addon](https://github.com/danljungstrom/Guildion-Addon) records in World of Warcraft: Forever (finished raid logs and guild rosters) to your guild's [Guildion](https://guildion.com) site, so nobody has to copy and paste export strings.
 
-WoW addons cannot use the network. The game writes an addon's data to disk on `/reload`, logout or exit; this app watches that file and uploads what is new. It sits in the tray on a desktop, or runs without one on a server.
+WoW addons cannot use the network. The game writes an addon's data to disk on `/reload`, logout or exit; this app watches that file and uploads what is new. It sits in the tray on a desktop, with a window in the addon's own look (its colours, fonts and coin), or runs without one on a server.
 
 > Status: early. The web app's upload API is not live yet; the app is built against [docs/API.md](docs/API.md).
 
 ## Install
 
-**Linux**: unpack the release archive and put `guildion-sync` somewhere on your `PATH` (`~/.local/bin`). Arch-based: the `guildion-sync-bin` AUR package (see `packaging/aur`). The tray needs a desktop with StatusNotifierItem support: KDE Plasma has it, GNOME needs the AppIndicator extension. To start it at login, copy `packaging/guildion-sync.desktop` to `~/.config/autostart/` (its icon is `packaging/guildion-sync.png`; put it in `~/.local/share/icons/hicolor/128x128/apps/` if you want it in menus).
+**Linux**: unpack the release archive and put `guildion-sync` somewhere on your `PATH` (`~/.local/bin`). Arch-based: the `guildion-sync-bin` AUR package (see `packaging/aur`). The tray needs a desktop with StatusNotifierItem support: KDE Plasma has it, GNOME needs the AppIndicator extension. The window needs WebKitGTK for GTK 3 (`webkit2gtk-4.1`, or the older `4.0`; most desktops have it); without it the same page opens in your browser instead. For the menu, copy `packaging/guildion-sync.desktop` to `~/.local/share/applications/` and `packaging/guildion-sync.png` to `~/.local/share/icons/hicolor/128x128/apps/`. To start it at login (tray only, no window), copy `packaging/guildion-sync-autostart.desktop` to `~/.config/autostart/`.
 
-**Windows**: unpack the zip and run `guildion-sync.exe`. The build is not signed yet, so SmartScreen will ask once. To start it at login, put a shortcut in `shell:startup`.
+**Windows**: unpack the zip and run `guildion-sync.exe`. The build is not signed yet, so SmartScreen will ask once. The window uses WebView2, which is part of Windows 10 and 11. To start it at login, put a shortcut in `shell:startup`.
 
-**From source**: Go 1.27 or newer, then `go build ./cmd/guildion-sync`. No C compiler needed.
+Starting the app while it already runs (from the menu, or the exe again) opens the running one's window. `guildion-sync --open` starts it with the window showing; plain `guildion-sync` starts in the tray.
+
+**From source**: Go 1.27 or newer, then `go build ./cmd/guildion-sync`. No C compiler needed. The Linux build uses the system C library at run time (glibc; it loads GTK and WebKitGTK from it when the window opens), so it does not run on musl systems such as Alpine.
 
 ## Link a guild
 
 You need the addon (0.8.0 or newer) and an account on your guild's site with the right to manage raids or the roster.
 
 1. On the guild site open **Settings → Sync app**, press **Link a sync app** and copy the one-time code (valid ten minutes, once).
-2. Click the tray icon → **Link a guild...**. A small page opens in your browser. Enter the site address (`https://myguild.guildion.com`), the code and a name for this computer.
+2. Click the tray icon → **Link a guild...**. The Guildion Sync window opens on the **Guilds** tab. Enter the site address (`https://myguild.guildion.com`), the code and a name for this computer.
 
-The page is served by the app itself on `127.0.0.1` under a random address and closes after ten minutes. From then on, each time the game saves (`/reload`, logout, exit) new raid logs and roster changes go up by themselves, with a desktop notification per raid log.
+The window shows a page the app serves itself, on `127.0.0.1` under a random address that only this window knows; the server stops ten minutes after the window was closed. From then on, each time the game saves (`/reload`, logout, exit) new raid logs and roster changes go up by themselves, with a desktop notification per raid log.
 
 Entries are matched to a linked guild by in-game guild name (case does not matter). If the site also names a realm, the realm must match too; a WoW: Forever site names none. A raid recorded outside a guild, or for a guild you have not linked, is listed as "not linked" and stays in the addon.
 
@@ -32,8 +34,10 @@ Entries are matched to a linked guild by in-game guild name (case does not matte
 | `<Guild>: last upload today 21:04` | all done |
 | `<Guild>: 2 waiting (next try today 21:10)` | the site could not be reached or asked the app to slow down; it retries by itself |
 | `<Guild>: 1 refused` | the site says your account lacks the permission; retried once a day, and at once after linking again |
-| `<Guild>: 1 rejected` | the site would not take the entry (wrong guild, unreadable); details on the settings page |
+| `<Guild>: 1 rejected` | the site would not take the entry (wrong guild, unreadable); details in the window |
 | `<Guild>: Link again` | the site no longer accepts this computer's token; link again with a new code |
+| Open Guildion Sync | the window (also: click the icon) |
+| Settings... | the window's settings tab |
 | Pause uploads | keep watching, send nothing |
 | Update available | a newer release exists (checked once a day; the app never updates itself) |
 
@@ -62,7 +66,7 @@ It searches for a `_forever_` folder (Battle.net's folder for WoW: Forever insid
 
 - **Linux**: Steam Proton prefixes (`~/.local/share/Steam/steamapps/compatdata/*/pfx`, Flatpak and Snap Steam, extra Steam libraries), Lutris and other prefixes under `~/Games` (up to four folders deep), `~/.wine`, Bottles, PlayOnLinux. Inside a prefix: `drive_c/Program Files (x86)/World of Warcraft`, `Program Files`, `World of Warcraft`, `Games/World of Warcraft`.
 - **Windows**: the path Battle.net wrote to the registry, then `Program Files (x86)\World of Warcraft`, `Program Files\World of Warcraft`, `World of Warcraft` and `Games\World of Warcraft` on every drive.
-- The automatic search does not enter network or FUSE mounts (cloud drives, NFS, sshfs) and does not follow a Wine prefix's drive links. If your game is somewhere else, choose it: tray → **WoW folder and settings...**, or `wowDirs` in the config file. Any folder inside the install works.
+- The automatic search does not enter network or FUSE mounts (cloud drives, NFS, sshfs) and does not follow a Wine prefix's drive links. If your game is somewhere else, add it in the window's **Game folder** tab, or in `wowDirs` in the config file. Any folder inside the install works.
 
 It only reads. It never writes into the WoW folder.
 
@@ -94,7 +98,7 @@ Changes are noticed through file notifications plus a check every 30 seconds, an
 | `tokenStore` | `auto`: OS keychain, a file if none answers. `file`: always the file |
 | `guilds` | filled in by linking; edit with `link` / `unlink` |
 
-Other files there: `state.json` (what has been uploaded; delete it and everything in the addon's outbox is offered again, which the site answers with "duplicate"), `update.json`, `lock`, and `tokens.json` only when the keychain is not used.
+Other files there: `state.json` (what has been uploaded; delete it and everything in the addon's outbox is offered again, which the site answers with "duplicate"), `update.json`, `lock`, `app.sock` (how a second start reaches the running app), `webview/` (WebView2's own files, Windows only), and `tokens.json` only when the keychain is not used.
 
 ## Tokens
 
@@ -115,8 +119,10 @@ go run ./cmd/guildion-sync link --config-dir /tmp/gs --site http://127.0.0.1:878
 go run ./cmd/guildion-sync --headless --config-dir /tmp/gs
 ```
 
-Layout: `internal/savedvars` (reader for the Lua the game writes; no Lua VM), `outbox` (the addon's list of exports), `wowpath` (finding the game), `watch` (notifications + poll + settle), `upload` (what is new, retries), `store` (state.json), `secrets` (tokens), `api` (the two HTTP calls), `app` (the loop), `tray`, `localui` (the settings page), `notify`, `update`.
+Layout: `internal/savedvars` (reader for the Lua the game writes; no Lua VM), `outbox` (the addon's list of exports), `wowpath` (finding the game), `watch` (notifications + poll + settle), `upload` (what is new, retries), `store` (state.json), `secrets` (tokens), `api` (the two HTTP calls), `app` (the loop), `tray`, `localui` (the page: Go template, CSS and script in the addon's look), `window` (the page in a window: WebKitGTK loaded at run time with purego on Linux, WebView2 on Windows; no cgo either way), `activate` (a second start shows the running one's window), `brand` (the coin), `notify`, `update`.
+
+The window's colours are the addon's theme tokens (`ui/theme.lua` in the addon) and its fonts are the addon's own; change them there first and follow here.
 
 ## Licence
 
-MIT. See [LICENSE](LICENSE). The icon is the Guildion addon's coin, drawn around "Spartan helmet" by Delapouite (game-icons.net, CC BY 3.0); see [internal/tray/CREDITS.txt](internal/tray/CREDITS.txt).
+MIT. See [LICENSE](LICENSE). The icon is the Guildion addon's coin, drawn around "Spartan helmet" by Delapouite (game-icons.net, CC BY 3.0); the fonts are the addon's Cinzel, Cinzel Decorative and Marcellus (SIL Open Font License 1.1); see [internal/brand/CREDITS.txt](internal/brand/CREDITS.txt).

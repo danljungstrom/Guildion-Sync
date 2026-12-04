@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -98,7 +99,7 @@ func TestPageIsLocalSecretAndDark(t *testing.T) {
 		t.Errorf("a second open should reuse the page: %s", again)
 	}
 	status, body := get(t, base, nil)
-	if status != 200 || !strings.Contains(body, "Link a guild") || !strings.Contains(body, `name="color-scheme" content="dark"`) || !strings.Contains(body, "Version 1.2.3") {
+	if status != 200 || !strings.Contains(body, "Link a guild") || !strings.Contains(body, `name="color-scheme" content="dark"`) || !strings.Contains(body, `<dd class="sel">1.2.3</dd>`) {
 		t.Fatalf("status %d\n%s", status, body)
 	}
 	root := "http://" + parsed.Host
@@ -175,6 +176,71 @@ func TestFolderAndDevSetting(t *testing.T) {
 	post(t, base+"dev", url.Values{"on": {"1"}}, nil)
 	if !a.Config().IncludeDev {
 		t.Error("dev setting not saved")
+	}
+}
+
+func TestAssetsAndScriptPolicy(t *testing.T) {
+	u, _ := newUI(t)
+	base, _ := u.URL("")
+	for path, want := range map[string]string{
+		"assets/app.css":                         "text/css",
+		"assets/app.js":                          "javascript",
+		"assets/coin.png":                        "image/png",
+		"assets/fonts/Marcellus-Regular.ttf":     "font/ttf",
+		"assets/fonts/CinzelDecorative-Bold.ttf": "font/ttf",
+	} {
+		resp, err := http.Get(base + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != 200 || !strings.Contains(resp.Header.Get("Content-Type"), want) {
+			t.Errorf("%s: %d %s", path, resp.StatusCode, resp.Header.Get("Content-Type"))
+		}
+	}
+	resp, err := http.Get(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	csp := resp.Header.Get("Content-Security-Policy")
+	if !strings.Contains(csp, "script-src 'self'") || strings.Contains(csp, "unsafe-inline") || strings.Contains(csp, "unsafe-eval") {
+		t.Errorf("CSP = %q: only the page's own files may run", csp)
+	}
+	parsed, _ := url.Parse(base)
+	if status, _ := get(t, "http://"+parsed.Host+"/assets/app.js", nil); status != 404 {
+		t.Errorf("assets without the secret: %d", status)
+	}
+	if status, _ := post(t, base+"assets/app.js", nil, nil); status != 404 {
+		t.Errorf("POST to an asset: %d", status)
+	}
+}
+
+func TestSwitchesAndOpenSite(t *testing.T) {
+	u, a := newUI(t)
+	var opened []string
+	u.OpenExternal = func(s string) error { opened = append(opened, s); return nil }
+	base, _ := u.URL("")
+	post(t, base+"pause", url.Values{"on": {"1"}}, nil)
+	post(t, base+"notify", url.Values{"on": {"0"}}, nil)
+	_, body := post(t, base+"updates", url.Values{"on": {"0"}}, nil)
+	c := a.Config()
+	if !c.Paused || !c.NoNotifications || !c.NoUpdateCheck {
+		t.Fatalf("switches not saved: %+v", c)
+	}
+	// The banner's state line puts "WoW not found" ahead of "Paused" (this
+	// test has no install), so the pause shows in the button and the switch.
+	pausedSwitch := regexp.MustCompile(`class="switch on"></span>\s*<span class="words"><span class="label">Pause uploads<`)
+	if !strings.Contains(body, "Resume uploads") || !pausedSwitch.MatchString(body) {
+		t.Error("the page should show it is paused")
+	}
+	post(t, base+"pause", url.Values{"on": {"0"}}, nil)
+	if a.Config().Paused {
+		t.Error("resume not saved")
+	}
+	_, body = post(t, base+"open", url.Values{"site": {"https://evil.example"}}, nil)
+	if len(opened) != 0 || !strings.Contains(body, "not linked") {
+		t.Errorf("an address that is no linked guild was opened: %v", opened)
 	}
 }
 

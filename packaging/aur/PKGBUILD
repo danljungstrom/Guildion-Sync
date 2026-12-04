@@ -9,7 +9,8 @@ arch=('x86_64' 'aarch64')
 url="https://github.com/danljungstrom/Guildion-Sync"
 license=('MIT')
 depends=()
-optdepends=('xdg-utils: open the link and settings page in the browser'
+optdepends=('webkit2gtk-4.1: the app window (without it the page opens in the browser)'
+            'xdg-utils: open guild sites, and the page when there is no app window'
             'org.freedesktop.secrets: keep tokens in the system keychain instead of a file')
 provides=('guildion-sync')
 conflicts=('guildion-sync')
@@ -24,8 +25,9 @@ package() {
   install -Dm644 README.md "${pkgdir}/usr/share/doc/${pkgname}/README.md"
   install -Dm644 docs/API.md "${pkgdir}/usr/share/doc/${pkgname}/API.md"
   install -Dm644 packaging/guildion-sync.desktop "${pkgdir}/usr/share/applications/guildion-sync.desktop"
+  install -Dm644 packaging/guildion-sync-autostart.desktop "${pkgdir}/usr/share/doc/${pkgname}/guildion-sync-autostart.desktop"
   install -Dm644 packaging/guildion-sync.png "${pkgdir}/usr/share/icons/hicolor/128x128/apps/guildion-sync.png"
-  install -Dm644 internal/tray/CREDITS.txt "${pkgdir}/usr/share/licenses/${pkgname}/CREDITS.txt"
+  install -Dm644 internal/brand/CREDITS.txt "${pkgdir}/usr/share/licenses/${pkgname}/CREDITS.txt"
   # The packaged unit runs the packaged binary.
   sed 's|%h/.local/bin/guildion-sync|/usr/bin/guildion-sync|' packaging/systemd/guildion-sync.service |
     install -Dm644 /dev/stdin "${pkgdir}/usr/lib/systemd/user/guildion-sync.service"

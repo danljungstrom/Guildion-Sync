@@ -5,107 +5,170 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <title>Guildion Sync</title>
-<style>
-  :root { --bg:#14161b; --panel:#1d2027; --line:#2c313b; --text:#e6e8ec; --dim:#9aa1ad; --gold:#e3aa2c; --ok:#58c487; --bad:#ef6f6c; }
-  * { box-sizing: border-box; }
-  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui, "Segoe UI", sans-serif; }
-  main { max-width: 680px; margin: 0 auto; padding: 28px 18px 60px; }
-  h1 { font-size: 22px; margin: 0 0 2px; }
-  h1 span { color: var(--gold); }
-  h2 { font-size: 16px; margin: 0 0 12px; }
-  p { margin: 0 0 10px; }
-  .dim { color: var(--dim); }
-  section { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:18px; margin-top:18px; }
-  label { display:block; margin: 12px 0 4px; color: var(--dim); font-size: 13px; }
-  input[type=text], input[type=url] { width:100%; padding:9px 10px; border-radius:7px; border:1px solid var(--line); background:#12141a; color:var(--text); font: inherit; }
-  input:focus { outline: 2px solid var(--gold); outline-offset: 1px; }
-  button { margin-top:14px; padding:9px 16px; border:0; border-radius:7px; background:var(--gold); color:#1a1405; font: inherit; font-weight:600; cursor:pointer; }
-  button.plain { margin:0; padding:4px 10px; background:transparent; color:var(--dim); border:1px solid var(--line); font-weight:400; }
-  .msg { padding:9px 12px; border-radius:7px; margin: 0 0 12px; overflow-wrap:anywhere; }
-  .ok { background: rgba(88,196,135,.12); border:1px solid rgba(88,196,135,.4); color: var(--ok); }
-  .bad { background: rgba(239,111,108,.12); border:1px solid rgba(239,111,108,.4); color: var(--bad); }
-  ul { list-style:none; margin:0; padding:0; }
-  li { padding:9px 0; border-top:1px solid var(--line); display:flex; gap:12px; align-items:center; justify-content:space-between; }
-  li:first-child { border-top:0; }
-  li > div { min-width:0; overflow-wrap:anywhere; }
-  code { font: 13px ui-monospace, Consolas, monospace; color: var(--dim); overflow-wrap:anywhere; }
-  form.inline { margin:0; flex:none; }
-</style>
+<link rel="icon" href="assets/coin.png">
+<link rel="stylesheet" href="assets/app.css">
+<script src="assets/app.js" defer></script>
 </head>
 <body>
-<main>
-  <h1><span>Guildion</span> Sync</h1>
-  <p class="dim">Version {{.Version}}. This page lives on your own computer and closes by itself after ten minutes.</p>
-  {{if .Notice}}<p class="msg ok">{{.Notice}}</p>{{end}}
-
-  <section id="link">
-    <h2>Link a guild</h2>
-    {{if .LinkOK}}<p class="msg ok">{{.LinkOK}}</p>{{end}}
-    {{if .LinkError}}<p class="msg bad">{{.LinkError}}</p>{{end}}
-    <p class="dim">On your guild site open Settings &rarr; Sync app, press &ldquo;Link a sync app&rdquo; and copy the one-time code here. The code works once, for ten minutes.</p>
-    <form method="post" action="link" autocomplete="off">
-      <label for="site">Guild site address</label>
-      <input id="site" name="site" type="text" placeholder="https://myguild.guildion.com" value="{{.Site}}" required>
-      <label for="code">One-time code</label>
-      <input id="code" name="code" type="text" required>
-      <label for="label">Name of this computer (shown on the guild site)</label>
-      <input id="label" name="label" type="text" value="{{.Label}}" maxlength="60">
-      <button type="submit">Link</button>
+<div class="frame" id="app">
+  <header class="banner">
+    <img class="coin" src="assets/coin.png" alt="">
+    <div class="titles">
+      <h1>Guildion <small>Sync</small></h1>
+      <div class="subtitle" id="state" data-live>{{.State}}</div>
+    </div>
+    <form class="act" method="post" action="pause" id="pausebtn" data-live>
+      {{if .Snapshot.Config.Paused}}<input type="hidden" name="on" value="0"><button class="btn accent small" type="submit">Resume uploads</button>
+      {{else}}<input type="hidden" name="on" value="1"><button class="btn small" type="submit">Pause</button>{{end}}
     </form>
-  </section>
+  </header>
 
-  <section>
-    <h2>Linked guilds</h2>
-    {{if .Guilds}}
-    <ul>
-      {{range .Guilds}}
-      <li>
-        <div><strong>{{.Name}}</strong> <span class="dim">{{.Realm}}</span><br><code>{{.SiteURL}}</code>{{if .Status}}<br><span class="dim">{{.Status}}</span>{{end}}</div>
-        <form class="inline" method="post" action="unlink"><input type="hidden" name="site" value="{{.SiteURL}}"><button class="plain" type="submit">Unlink</button></form>
-      </li>
+  <nav class="tabs" role="tablist">
+    <a class="tab" role="tab" data-tab="guilds" href="#guilds" aria-selected="true">Guilds</a>
+    <a class="tab" role="tab" data-tab="game" href="#game" aria-selected="false">Game folder</a>
+    <a class="tab gear" role="tab" data-tab="settings" href="#settings" aria-selected="false" title="Settings"><svg viewBox="0 0 24 24" aria-label="Settings"><path d="M13.9 2.3l.5 2.6c.6.2 1.2.5 1.7.9l2.5-.9 1.9 3.3-2 1.7c.1.6.1 1.3 0 1.9l2 1.7-1.9 3.3-2.5-.9c-.5.4-1.1.7-1.7.9l-.5 2.6h-3.8l-.5-2.6c-.6-.2-1.2-.5-1.7-.9l-2.5.9-1.9-3.3 2-1.7c-.1-.6-.1-1.3 0-1.9l-2-1.7 1.9-3.3 2.5.9c.5-.4 1.1-.7 1.7-.9l.5-2.6h3.8zM12 8.6a3.4 3.4 0 100 6.8 3.4 3.4 0 000-6.8z"/></svg></a>
+  </nav>
+
+  <main>
+    {{if .Notice}}<p class="msg ok">{{.Notice}}</p>{{end}}
+
+    <div class="panel on" id="panel-guilds">
+      {{if .Guilds}}
+      <section id="guildlist" data-live>
+        <h2>Linked guilds <span class="count">{{len .Guilds}}</span></h2>
+        <ul class="list">
+          {{range .Guilds}}
+          <li>
+            <span class="dot {{.Dot}}"></span>
+            <div class="grow">
+              <span class="name">{{.Name}}</span>{{if .Realm}}<span class="realm">{{.Realm}}</span>{{end}}
+              <div class="sub">{{.Status}}</div>
+              <code>{{.SiteURL}}</code>
+            </div>
+            <div class="tools">
+              <form method="post" action="open"><input type="hidden" name="site" value="{{.SiteURL}}"><button class="btn small" type="submit" title="Open the guild site in your browser">Open site</button></form>
+              <form method="post" action="unlink" data-confirm="Really unlink?"><input type="hidden" name="site" value="{{.SiteURL}}"><button class="btn small" type="submit">Unlink</button></form>
+            </div>
+          </li>
+          {{end}}
+        </ul>
+      </section>
       {{end}}
-    </ul>
-    {{else}}<p class="dim">None yet.</p>{{end}}
-    {{if .Snapshot.Report.NotLinked}}
-    <p class="dim" style="margin-top:12px">Waiting in the addon for a guild that is not linked:</p>
-    <ul>
-      {{range .Snapshot.Report.NotLinked}}<li><div>{{.Kind}} <code>{{.ID}}</code> <span class="dim">{{if .Guild}}{{.Guild}} ({{.Realm}}){{else}}recorded outside a guild{{end}}</span></div></li>{{end}}
-    </ul>
-    {{end}}
-    {{if .Snapshot.Report.Held}}
-    <p class="dim" style="margin-top:12px">Not accepted by the guild site:</p>
-    <ul>
-      {{range .Snapshot.Report.Held}}<li><div>{{.Kind}} <code>{{.ID}}</code> <span class="dim">{{.Guild}}: {{.Reason}}{{if .Message}} &ndash; {{.Message}}{{end}}</span></div></li>{{end}}
-    </ul>
-    {{end}}
-  </section>
 
-  <section id="folder">
-    <h2>World of Warcraft folder</h2>
-    {{if .DirOK}}<p class="msg ok">{{.DirOK}}</p>{{end}}
-    {{if .DirError}}<p class="msg bad">{{.DirError}}</p>{{end}}
-    {{if .Snapshot.Installs}}
-    <p class="dim">Found:</p>
-    <ul>{{range .Snapshot.Installs}}<li><div><code>{{.}}</code></div></li>{{end}}</ul>
-    {{else}}<p class="msg bad">No WoW: Forever install was found. Paste the path of your World of Warcraft folder below.</p>{{end}}
-    {{if .Snapshot.Files}}
-    <p class="dim" style="margin-top:12px">Addon files being watched:</p>
-    <ul>{{range .Snapshot.Files}}<li><div><code>{{.Path}}</code><br><span class="dim">{{if .Err}}could not be read; waiting for its next change{{else}}{{.Entries}} finished export(s){{end}}</span></div></li>{{end}}</ul>
-    {{end}}
-    <form method="post" action="folder" autocomplete="off">
-      <label for="path">Add a folder (the World of Warcraft folder, or anything inside it)</label>
-      <input id="path" name="path" type="text" placeholder="/home/you/Games/battlenet/drive_c/Program Files (x86)/World of Warcraft" required>
-      <button type="submit">Add folder</button>
-    </form>
-    <form method="post" action="dev" style="margin-top:14px">
-      {{if .Snapshot.Config.IncludeDev}}
-      <input type="hidden" name="on" value="0"><span class="dim">Also reading GuildionDev.lua (the addon's test build).</span> <button class="plain" type="submit">Stop</button>
-      {{else}}
-      <input type="hidden" name="on" value="1"><span class="dim">Testing the addon's dev build?</span> <button class="plain" type="submit">Also read GuildionDev.lua</button>
+      <div id="pending" data-live>
+      {{if .Snapshot.Report.NotLinked}}
+      <section class="warn">
+        <h2>Waiting for a guild link <span class="count">{{len .Snapshot.Report.NotLinked}}</span></h2>
+        <p class="note">The addon recorded these for a guild that is not linked on this computer. They stay in the addon until it is.</p>
+        <ul class="list">
+          {{range .Snapshot.Report.NotLinked}}<li><div class="grow">{{.Kind}} <code>{{.ID}}</code><div class="sub">{{if .Guild}}{{.Guild}}{{if .Realm}} ({{.Realm}}){{end}}{{else}}recorded outside a guild{{end}}</div></div></li>{{end}}
+        </ul>
+      </section>
       {{end}}
-    </form>
-  </section>
-  <p class="dim" style="margin-top:18px">Tokens are kept in: {{.Snapshot.TokensIn}}.</p>
-</main>
+      {{if .Snapshot.Report.Held}}
+      <section class="warn">
+        <h2>Not accepted by the guild site <span class="count">{{len .Snapshot.Report.Held}}</span></h2>
+        <ul class="list">
+          {{range .Snapshot.Report.Held}}<li><span class="dot bad"></span><div class="grow">{{.Kind}} <code>{{.ID}}</code><div class="sub">{{.Guild}}: {{.Reason}}{{if .Message}} &ndash; {{.Message}}{{end}}</div></div></li>{{end}}
+        </ul>
+      </section>
+      {{end}}
+      </div>
+
+      <section id="link">
+        <h2>Link a guild</h2>
+        {{if .LinkOK}}<p class="msg ok">{{.LinkOK}}</p>{{end}}
+        {{if .LinkError}}<p class="msg err">{{.LinkError}}</p>{{end}}
+        <p class="note">On your guild site open <b class="dim">Settings &rarr; Sync app</b>, press <b class="dim">Link a sync app</b> and copy the one-time code here. A code works once, for ten minutes.</p>
+        <form method="post" action="link" autocomplete="off">
+          <label class="field" for="site">Guild site address</label>
+          <input id="site" name="site" type="text" placeholder="https://myguild.guildion.com" value="{{.Site}}" required spellcheck="false">
+          <div class="row2">
+            <div>
+              <label class="field" for="label">Name of this computer</label>
+              <input id="label" name="label" type="text" value="{{.Label}}" maxlength="60" spellcheck="false">
+            </div>
+            <div>
+              <label class="field" for="code">One-time code</label>
+              <input id="code" name="code" type="text" required spellcheck="false" placeholder="ABCD-1234">
+            </div>
+          </div>
+          <div class="formfoot">
+            <span class="desc">The computer name is shown on the guild site.</span>
+            <button class="btn primary" type="submit" data-wait="Linking&hellip;">Link guild</button>
+          </div>
+        </form>
+      </section>
+    </div>
+
+    <div class="panel" id="panel-game">
+      <section id="installs" data-live>
+        <h2>World of Warcraft: Forever</h2>
+        {{if .Snapshot.Installs}}
+        <ul class="list">{{range .Snapshot.Installs}}<li><span class="dot"></span><div class="grow"><code>{{.}}</code></div></li>{{end}}</ul>
+        {{else}}<p class="msg err">No WoW: Forever install was found. Add your World of Warcraft folder below.</p>{{end}}
+      </section>
+
+      <section id="files" data-live>
+        <h2>Addon files <span class="count">{{len .Snapshot.Files}}</span></h2>
+        {{if .Snapshot.Files}}
+        <ul class="list">{{range .Snapshot.Files}}<li><span class="dot {{if .Err}}warn{{end}}"></span><div class="grow"><code>{{.Path}}</code><div class="sub">{{if .Err}}could not be read; waiting for its next change{{else}}{{.Entries}} finished export(s){{end}}</div></div></li>{{end}}</ul>
+        {{else}}<p class="empty">No Guildion addon files yet. They appear after the game saves (<code>/reload</code>, logout or exit).</p>{{end}}
+        <p class="note">Only read, never written. A file is read once the game has finished saving it.</p>
+      </section>
+
+      <section id="folder">
+        <h2>Add a folder</h2>
+        {{if .DirOK}}<p class="msg ok">{{.DirOK}}</p>{{end}}
+        {{if .DirError}}<p class="msg err">{{.DirError}}</p>{{end}}
+        <form method="post" action="folder" autocomplete="off">
+          <label class="field" for="path">The World of Warcraft folder, or anything inside it</label>
+          <input id="path" name="path" type="text" placeholder="{{.PathHint}}" required spellcheck="false">
+          <div class="formfoot">
+            <span class="desc">Only needed when the game is somewhere the automatic search does not look.</span>
+            <button class="btn accent" type="submit">Add folder</button>
+          </div>
+        </form>
+      </section>
+    </div>
+
+    <div class="panel" id="panel-settings">
+      <section id="switches" data-live>
+        <h2>Settings</h2>
+        {{if .SetError}}<p class="msg err">{{.SetError}}</p>{{end}}
+        <form method="post" action="pause">
+          <input type="hidden" name="on" value="{{if .Snapshot.Config.Paused}}0{{else}}1{{end}}">
+          <button class="switchrow" type="submit"><span class="switch {{if .Snapshot.Config.Paused}}on{{end}}"></span>
+            <span class="words"><span class="label">Pause uploads</span><span class="desc">Keep watching the addon, send nothing until resumed.</span></span></button>
+        </form>
+        <form method="post" action="notify">
+          <input type="hidden" name="on" value="{{if .Snapshot.Config.NoNotifications}}1{{else}}0{{end}}">
+          <button class="switchrow" type="submit"><span class="switch {{if not .Snapshot.Config.NoNotifications}}on{{end}}"></span>
+            <span class="words"><span class="label">Notify per raid log</span><span class="desc">A desktop notification when the guild site has taken a raid log.</span></span></button>
+        </form>
+        <form method="post" action="dev">
+          <input type="hidden" name="on" value="{{if .Snapshot.Config.IncludeDev}}0{{else}}1{{end}}">
+          <button class="switchrow" type="submit"><span class="switch {{if .Snapshot.Config.IncludeDev}}on{{end}}"></span>
+            <span class="words"><span class="label">Read the addon's dev build</span><span class="desc">Also read <code>GuildionDev.lua</code>, for testing the addon.</span></span></button>
+        </form>
+        <form method="post" action="updates">
+          <input type="hidden" name="on" value="{{if .Snapshot.Config.NoUpdateCheck}}1{{else}}0{{end}}">
+          <button class="switchrow" type="submit"><span class="switch {{if not .Snapshot.Config.NoUpdateCheck}}on{{end}}"></span>
+            <span class="words"><span class="label">Look for new versions</span><span class="desc">Once a day, on GitHub. The app never updates itself.</span></span></button>
+        </form>
+      </section>
+
+      <section>
+        <h2>About</h2>
+        <dl class="about">
+          <dt>Version</dt><dd class="sel">{{.Version}}</dd>
+          <dt>Tokens</dt><dd>Kept in the {{.TokensIn}}; never shown or logged.</dd>
+          <dt>Sends</dt><dd>Only to your linked guild sites, and the daily version check.</dd>
+        </dl>
+      </section>
+    </div>
+  </main>
+  <div class="gone" id="gone">Guildion Sync is not running any more. Start it again, then open this window from its tray icon.</div>
+</div>
 </body>
 </html>

@@ -1,0 +1,11 @@
+coin.png (and packaging/guildion-sync.png): the Guildion addon's coin, drawn around
+"Spartan helmet" by Delapouite, https://game-icons.net/1x1/delapouite/spartan-helmet.html,
+licensed under CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/). Recoloured and set
+on a dark coin for Guildion.
+
+Fonts in internal/localui/assets/fonts/, the Guildion addon's own (from its media/fonts),
+SIL Open Font License 1.1, each licence next to its font (OFL-*.txt):
+  Cinzel Decorative Bold, Copyright (c) 2012 Natanael Gama, with Reserved Font Name 'Cinzel'.
+  Cinzel Regular, Copyright 2020 The Cinzel Project Authors (https://github.com/NDISCOVER/Cinzel).
+  Marcellus Regular, Copyright (c) 2012 Brian J. Bonislawsky DBA Astigmatic (AOETI),
+  with Reserved Font Name "Marcellus".

@@ -1,9 +1,11 @@
 [Desktop Entry]
 Type=Application
 Name=Guildion Sync
-Comment=Uploads the Guildion addon's raid logs and rosters
-Exec=guildion-sync
+GenericName=Guildion addon sync
+Comment=Uploads the Guildion addon's raid logs and rosters to your guild site
+Exec=guildion-sync --open
 Icon=guildion-sync
 Terminal=false
-Categories=Utility;
-X-GNOME-Autostart-enabled=true
+Categories=Game;Utility;
+Keywords=WoW;Warcraft;Guildion;raid;guild;
+StartupWMClass=guildion-sync

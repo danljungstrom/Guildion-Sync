@@ -1,0 +1,157 @@
+/* Guildion Sync: the Guildion addon's "Classic" look (addon ui/theme.lua),
+   so the app reads as part of the same suite. Colours are the addon's
+   tokens by name; sizes are its UI units x 1.25. */
+@font-face { font-family: "Cinzel Decorative"; src: url("fonts/CinzelDecorative-Bold.ttf") format("truetype"); font-weight: 700; }
+@font-face { font-family: "Cinzel"; src: url("fonts/Cinzel-Regular.ttf") format("truetype"); }
+@font-face { font-family: "Marcellus"; src: url("fonts/Marcellus-Regular.ttf") format("truetype"); }
+
+:root {
+  --body: #110f0c; --panelBG: #17130e; --titleBG: #110d09; --well: #0a0805;
+  --rowHover: #332914; --rowAlt: #0f0c08; --hairline: #241c12;
+  --chrome: #b89452; --chromeDim: #66522e; --accent: #ffd100; --accentSoft: #ffe68c;
+  --text: #ede8db; --textDim: #a89e8a; --desc: #8f8573;
+  --profit: #5ee87a; --loss: #ff5c5c; --warning: #ffa333;
+  --edge: 201, 168, 106; --title: #ffd35a; --head: #e8c47a;
+  --bannerDark: #0d0b08; --bannerBronze: #5a3d1c; --sectionFill: #16130f;
+  --switchOnHi: #c99a3a; --switchOnLo: #8a6420; --switchOff: #2a251e;
+  --shadow: 1px 1px 0 rgba(0, 0, 0, .8);
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0; background: var(--body); color: var(--text);
+  font: 15px/1.45 "Marcellus", Georgia, serif; text-shadow: var(--shadow);
+  -webkit-font-smoothing: antialiased; user-select: none; cursor: default;
+}
+input, code, .sel { user-select: text; }
+
+/* The window: the body under a 1 px gold ring, one corner glow bottom right. */
+.frame { min-height: 100%; position: relative; display: flex; flex-direction: column; }
+.frame::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 50; box-shadow: inset 0 0 0 1px rgba(var(--edge), .55); }
+.frame::after { content: ""; position: fixed; right: -60px; bottom: -60px; width: 260px; height: 260px; pointer-events: none;
+  background: radial-gradient(closest-side, rgba(255, 209, 0, .13), rgba(255, 209, 0, 0)); }
+
+/* Banner: dark block, washed into bronze on the right, melting into the body. */
+.banner { position: relative; height: 72px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 16px 0 15px;
+  background: linear-gradient(90deg, var(--bannerDark) 0, var(--bannerDark) min(250px, 50%), var(--bannerBronze) 100%); }
+.banner::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 18px; background: linear-gradient(rgba(17, 15, 12, 0), var(--body)); pointer-events: none; }
+.coin { width: 48px; height: 48px; flex: none; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .7)); }
+.titles { min-width: 0; flex: 1; position: relative; z-index: 1; }
+h1 { margin: 0; font: 700 23px/1.1 "Cinzel Decorative", serif; color: var(--title); letter-spacing: .01em; white-space: nowrap; }
+h1 small { font: 400 15px "Cinzel", serif; color: var(--head); margin-left: 6px; letter-spacing: .06em; }
+.subtitle { margin-top: 5px; font: 12.5px "Cinzel", serif; color: var(--desc); letter-spacing: .05em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.subtitle b { font-weight: 400; color: var(--textDim); }
+.banner .act { position: relative; z-index: 1; flex: none; }
+
+/* Top tabs: square bottoms on a 1 px line; the active one opens into the page
+   with a gold sheen. The gear sits at the far right. */
+.tabs { display: flex; gap: 5px; padding: 0 16px; flex: none; position: relative; box-shadow: inset 0 -1px 0 rgba(var(--edge), .22); }
+.tab { flex: 1; height: 31px; display: flex; align-items: center; justify-content: center; padding: 0 18px; margin: 0;
+  font: 14px "Cinzel", serif; letter-spacing: .04em; color: var(--textDim); text-decoration: none; text-shadow: var(--shadow);
+  background: rgba(13, 11, 8, .6); border: 1px solid rgba(var(--edge), .22); border-bottom: 0; border-radius: 5px 5px 0 0; cursor: pointer; }
+.tab:hover { color: var(--text); box-shadow: inset 0 0 14px rgba(255, 209, 0, .12); }
+.tab.gear { flex: 0 0 43px; padding: 0; }
+.tab svg { width: 17px; height: 17px; fill: currentColor; filter: drop-shadow(var(--shadow)); }
+.tab[aria-selected="true"] { color: var(--head); border-color: rgba(var(--edge), .55); position: relative;
+  background: linear-gradient(rgba(255, 209, 0, 0), rgba(255, 209, 0, .17)) , var(--body);
+  box-shadow: 0 1px 0 var(--body), inset 0 0 18px rgba(255, 209, 0, .14); }
+
+main { padding: 16px 16px 24px; flex: 1; }
+.panel { display: none; }
+.panel.on { display: block; }
+html:not(.js) .panel { display: block; }
+
+/* Sections: a framed block with a heading band and a divider. */
+section { background: var(--sectionFill); border: 1px solid rgba(var(--edge), .22); border-radius: 6px; padding: 0 17px 13px; margin-bottom: 14px; }
+section > h2 { margin: 0 0 6px; height: 36px; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid rgba(var(--edge), .22);
+  font: 16px "Cinzel", serif; color: var(--head); letter-spacing: .03em; }
+section > h2 .count { font: 12px/18px "Marcellus", serif; color: var(--textDim); min-width: 20px; height: 19px; padding: 0 6px; text-align: center; border-radius: 10px; background: var(--well); border: 1px solid var(--hairline); text-shadow: none; }
+section.warn > h2 { color: var(--warning); }
+
+p { margin: 8px 0; }
+.desc, .note { color: var(--desc); font-size: 13.5px; }
+.note { margin: 9px 0 4px; }
+code { font: 12.5px ui-monospace, "Cascadia Mono", Consolas, monospace; color: var(--textDim); overflow-wrap: anywhere; text-shadow: none; }
+.dim { color: var(--textDim); }
+.good { color: var(--profit); }
+.bad { color: var(--loss); }
+
+/* Lists: rows on a well, zebra, hairline separators. */
+.list { list-style: none; margin: 8px 0 4px; padding: 0; background: var(--well); border: 1px solid var(--hairline); border-radius: 4px; }
+.list > li { display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-top: 1px solid var(--hairline); min-height: 44px; }
+.list > li:first-child { border-top: 0; }
+.list > li:nth-child(even) { background: var(--rowAlt); }
+.list > li:hover { background: rgba(51, 41, 20, .45); }
+.list .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.list .name { font-size: 16px; }
+.list .realm { color: var(--textDim); margin-left: 6px; font-size: 13.5px; }
+.list .sub { font-size: 13px; color: var(--desc); margin-top: 1px; }
+.list .tools { display: flex; gap: 6px; flex: none; }
+.empty { margin: 8px 0 4px; padding: 14px; text-align: center; color: var(--desc); background: var(--well); border: 1px dashed var(--hairline); border-radius: 4px; }
+
+.dot { width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--profit); box-shadow: 0 0 6px currentColor; color: var(--profit); }
+.dot.warn { background: var(--warning); color: var(--warning); }
+.dot.bad { background: var(--loss); color: var(--loss); }
+.dot.idle { background: var(--chromeDim); color: transparent; }
+
+/* Messages. */
+.msg { margin: 10px 0 4px; padding: 9px 12px; border-radius: 4px; overflow-wrap: anywhere; font-size: 14px; }
+.msg.ok { color: var(--profit); background: rgba(94, 232, 122, .07); border: 1px solid rgba(94, 232, 122, .3); }
+.msg.err { color: var(--loss); background: rgba(255, 92, 92, .07); border: 1px solid rgba(255, 92, 92, .35); }
+
+/* Fields. */
+label.field { display: block; margin: 12px 0 5px; font: 12.5px "Cinzel", serif; letter-spacing: .05em; color: var(--textDim); }
+input[type=text] { width: 100%; height: 36px; padding: 0 11px; border-radius: 4px; border: 1px solid var(--chromeDim); background: var(--well);
+  color: var(--text); font: 15px "Marcellus", Georgia, serif; text-shadow: none; outline: none; }
+input[type=text]::placeholder { color: #5d5446; }
+input[type=text]:focus { border-color: var(--accent); box-shadow: 0 0 0 1px rgba(255, 209, 0, .25), 0 0 10px rgba(255, 209, 0, .12); }
+.row2 { display: grid; grid-template-columns: 1.6fr 1fr; gap: 0 12px; }
+.formfoot { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
+.formfoot .desc { flex: 1; }
+
+/* Buttons: primary (gold), accent (bronze), quiet. */
+.btn { height: 30px; padding: 0 16px; border-radius: 4px; font: 15px "Marcellus", Georgia, serif; text-shadow: var(--shadow); cursor: pointer; white-space: nowrap;
+  border: 1px solid var(--chromeDim); background: #241c12; color: var(--text); }
+.btn:hover { background: var(--rowHover); }
+.btn:active { background: var(--titleBG); }
+.btn.small { height: 26px; padding: 0 11px; font-size: 13.5px; }
+.btn.primary { height: 34px; padding: 0 22px; border-color: var(--accent); background: #5c4514; color: #ffebb3; }
+.btn.primary:hover { background: #7a5c1a; }
+.btn.primary:active { background: #42300d; }
+.btn.accent { border-color: var(--chrome); background: var(--chromeDim); color: var(--accentSoft); }
+.btn.accent:hover { background: #806638; }
+.btn.danger { border-color: rgba(255, 92, 92, .6); color: #ffb3b3; background: #3a1512; }
+.btn[disabled] { opacity: .55; cursor: wait; }
+form { margin: 0; }
+form.inline { display: inline; }
+
+/* Switch rows: the switch on the left, the words beside it; the whole row
+   flips it. */
+.switchrow { display: flex; width: 100%; align-items: center; gap: 13px; min-height: 52px; padding: 6px 8px; margin: 0 -8px; width: calc(100% + 16px);
+  background: none; border: 0; border-radius: 4px; text-align: left; color: inherit; font: inherit; text-shadow: inherit; cursor: pointer; }
+.switchrow:hover { background: rgba(51, 41, 20, .35); }
+.switchrow + form .switchrow, form + form .switchrow { border-top: 1px solid var(--hairline); border-radius: 0; }
+.switch { position: relative; width: 43px; height: 23px; flex: none; border-radius: 12px; background: var(--switchOff); border: 1px solid var(--chromeDim);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, .6); }
+.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 17px; height: 17px; border-radius: 50%; background: var(--textDim);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .7); transition: left .12s; }
+.switch.on { background: linear-gradient(var(--switchOnHi), var(--switchOnLo)); border-color: var(--chrome); }
+.switch.on::after { left: 22px; background: var(--text); }
+.words { min-width: 0; }
+.words .label { display: block; font-size: 15px; }
+.words .desc { display: block; margin-top: 1px; }
+
+dl.about { display: grid; grid-template-columns: auto 1fr; gap: 6px 18px; margin: 10px 0 4px; font-size: 14px; }
+dl.about dt { color: var(--textDim); font: 12.5px "Cinzel", serif; letter-spacing: .05em; padding-top: 2px; }
+dl.about dd { margin: 0; overflow-wrap: anywhere; }
+
+/* Shown when the app behind the page has gone (quit, or restarted). */
+.gone { display: none; position: fixed; left: 16px; right: 16px; bottom: 16px; z-index: 60; padding: 11px 14px; border-radius: 4px;
+  background: #2a1110; border: 1px solid rgba(255, 92, 92, .55); color: #ffc2c2; font-size: 14px; box-shadow: 0 4px 18px rgba(0, 0, 0, .6); }
+.gone.on { display: block; }
+
+::-webkit-scrollbar { width: 11px; }
+::-webkit-scrollbar-track { background: var(--body); }
+::-webkit-scrollbar-thumb { background: var(--chromeDim); border: 3px solid var(--body); border-radius: 6px; }
+::-webkit-scrollbar-thumb:hover { background: var(--chrome); }

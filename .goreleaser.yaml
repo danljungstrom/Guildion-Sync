@@ -41,8 +41,9 @@ archives:
       - README.md
       - docs/API.md
       - packaging/guildion-sync.desktop
+      - packaging/guildion-sync-autostart.desktop
       - packaging/guildion-sync.png
-      - internal/tray/CREDITS.txt
+      - internal/brand/CREDITS.txt
       - packaging/systemd/guildion-sync.service
 
 checksum:

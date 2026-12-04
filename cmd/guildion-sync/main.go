@@ -1,7 +1,8 @@
 // Command guildion-sync reads the Guildion addon's saved data and uploads
 // finished raid logs and guild rosters to the guild's Guildion site.
 //
-//	guildion-sync                 tray icon (desktop)
+//	guildion-sync                 tray icon (desktop); started again, it shows the window
+//	guildion-sync --open          tray icon, and the window at once (the menu entry)
 //	guildion-sync --headless      same loop without a tray, logs to stderr
 //	guildion-sync link --site https://myguild.guildion.com --code ABCD-1234
 //	guildion-sync unlink --site https://myguild.guildion.com
@@ -26,12 +27,15 @@ import (
 
 	"github.com/gofrs/flock"
 
+	"github.com/danljungstrom/Guildion-Sync/internal/activate"
 	"github.com/danljungstrom/Guildion-Sync/internal/app"
+	"github.com/danljungstrom/Guildion-Sync/internal/brand"
 	"github.com/danljungstrom/Guildion-Sync/internal/config"
 	"github.com/danljungstrom/Guildion-Sync/internal/localui"
 	"github.com/danljungstrom/Guildion-Sync/internal/notify"
 	"github.com/danljungstrom/Guildion-Sync/internal/tray"
 	"github.com/danljungstrom/Guildion-Sync/internal/update"
+	"github.com/danljungstrom/Guildion-Sync/internal/window"
 )
 
 // version is set at build time: -ldflags "-X main.version=1.2.3".
@@ -40,7 +44,7 @@ var version = "dev"
 const usage = `Guildion Sync %s - uploads the Guildion addon's raid logs and rosters.
 
 Usage:
-  guildion-sync [flags]                 run with a tray icon
+  guildion-sync [flags]                 run with a tray icon (again: show its window)
   guildion-sync --headless [flags]      run without a tray (server, systemd)
   guildion-sync link --site URL --code CODE [--label NAME]
   guildion-sync unlink --site URL
@@ -49,6 +53,7 @@ Usage:
 
 Flags:
   --headless           no tray; log to stderr
+  --open               show the window at start (otherwise only the tray icon)
   --config-dir DIR     settings folder (default: %s)
   --log-level LEVEL    debug, info, warn or error (default info)
 
@@ -62,6 +67,7 @@ func main() {
 
 type options struct {
 	headless  bool
+	open      bool
 	configDir string
 	logLevel  string
 }
@@ -70,6 +76,7 @@ type options struct {
 // registering a second time (on a sub-command) keeps what was already parsed.
 func (o *options) register(fs *flag.FlagSet) {
 	fs.BoolVar(&o.headless, "headless", o.headless, "run without a tray")
+	fs.BoolVar(&o.open, "open", o.open, "show the window at start")
 	fs.StringVar(&o.configDir, "config-dir", o.configDir, "settings folder")
 	fs.StringVar(&o.logLevel, "log-level", o.logLevel, "debug, info, warn or error")
 }
@@ -212,6 +219,10 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	// One running instance per settings folder: two would race on state.json.
 	lock := flock.New(filepath.Join(dir, "lock"))
 	if ok, err := lock.TryLock(); err != nil || !ok {
+		// Started again from the menu: bring up the running one's window.
+		if !o.headless && activate.Ask(dir, "") == nil {
+			return 0
+		}
 		fmt.Fprintln(stderr, "guildion-sync is already running for this settings folder:", dir)
 		return 1
 	}
@@ -245,11 +256,36 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			log.Debug("notification not shown", "error", err)
 		}
 	}
-	ui := &localui.UI{Backend: a, Version: version, Log: log}
+	ui := &localui.UI{Backend: a, Version: version, Log: log, OpenExternal: localui.OpenBrowser}
 	defer ui.Close()
+	win := window.New(window.Options{
+		Title: "Guildion Sync", Width: 760, Height: 720, AppID: "guildion-sync",
+		Icon: brand.CoinPNG, Background: [3]uint8{0x11, 0x0f, 0x0c}, // the addon's window body
+		DataDir: filepath.Join(dir, "webview"),
+	})
+	show := func(section string) {
+		url, err := ui.URL(section)
+		if err == nil {
+			if err = win.Show(url); errors.Is(err, window.ErrUnavailable) {
+				log.Info("no web view for a window; the page opens in the browser", "reason", err)
+				err = localui.OpenBrowser(url)
+			}
+		}
+		if err != nil {
+			log.Error("the window could not be opened", "error", err)
+		}
+	}
+	if l, err := activate.Listen(dir, show); err != nil {
+		log.Warn("a second start cannot reach this one", "error", err)
+	} else {
+		defer l.Close()
+	}
 	done := make(chan struct{})
 	go func() { a.Run(ctx); close(done) }()
-	t := &tray.Tray{App: a, UI: ui, Updates: updates, Log: log, Open: localui.OpenBrowser, Stop: stop}
+	if o.open {
+		go show("")
+	}
+	t := &tray.Tray{App: a, Updates: updates, Log: log, Show: show, Open: localui.OpenBrowser, Stop: stop}
 	t.Run(ctx)
 	stop()
 	<-done
