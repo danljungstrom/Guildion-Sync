@@ -20,14 +20,14 @@
 * { box-sizing: border-box; }
 html, body { height: 100%; }
 body {
-  margin: 0; background: var(--body); color: var(--text);
+  margin: 0; overflow: hidden; background: var(--body); color: var(--text);
   font: 15px/1.45 "Marcellus", Georgia, serif; text-shadow: var(--shadow);
   -webkit-font-smoothing: antialiased; user-select: none; cursor: default;
 }
 input, code, .sel { user-select: text; }
 
 /* The window: the body under a 1 px gold ring, one corner glow bottom right. */
-.frame { min-height: 100%; position: relative; display: flex; flex-direction: column; }
+.frame { height: 100%; position: relative; display: flex; flex-direction: column; }
 .frame::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 50; box-shadow: inset 0 0 0 1px rgba(var(--edge), .55); }
 .frame::after { content: ""; position: fixed; right: -60px; bottom: -60px; width: 260px; height: 260px; pointer-events: none;
   background: radial-gradient(closest-side, rgba(255, 209, 0, .13), rgba(255, 209, 0, 0)); }
@@ -44,6 +44,19 @@ h1 small { font: 400 15px "Cinzel", serif; color: var(--head); margin-left: 6px;
 .subtitle b { font-weight: 400; color: var(--textDim); }
 .banner .act { position: relative; z-index: 1; flex: none; }
 
+/* Window controls, drawn by the page in the app window (html.native): the
+   window has no system title bar; the banner is its handle. */
+.wctl { display: none; }
+html.native .banner { padding-right: 9px; }
+html.native .wctl { display: flex; gap: 4px; align-self: flex-start; margin-top: 9px; position: relative; z-index: 1; flex: none; }
+.wctl button { width: 25px; height: 22px; padding: 0; display: grid; place-items: center; cursor: pointer; border-radius: 3px;
+  border: 1px solid rgba(var(--edge), .3); background: rgba(13, 11, 8, .55); }
+.wctl svg { width: 12px; height: 12px; fill: none; stroke: var(--textDim); stroke-width: 1.6; stroke-linecap: round; }
+.wctl button:hover { background: var(--rowHover); border-color: rgba(var(--edge), .55); }
+.wctl button:hover svg { stroke: var(--accentSoft); }
+.wctl [data-wctl=gsClose]:hover { background: #3a1512; border-color: rgba(255, 92, 92, .6); }
+.wctl [data-wctl=gsClose]:hover svg { stroke: #ffb3b3; }
+
 /* Top tabs: square bottoms on a 1 px line; the active one opens into the page
    with a gold sheen. The gear sits at the far right. */
 .tabs { display: flex; gap: 5px; padding: 0 16px; flex: none; position: relative; box-shadow: inset 0 -1px 0 rgba(var(--edge), .22); }
@@ -57,7 +70,10 @@ h1 small { font: 400 15px "Cinzel", serif; color: var(--head); margin-left: 6px;
   background: linear-gradient(rgba(255, 209, 0, 0), rgba(255, 209, 0, .17)) , var(--body);
   box-shadow: 0 1px 0 var(--body), inset 0 0 18px rgba(255, 209, 0, .14); }
 
-main { padding: 16px 16px 24px; flex: 1; }
+/* Banner and tabs stay; the page scrolls under them when the window is
+   shorter than the page (the app window sizes itself to fit if the screen
+   has room). */
+main { padding: 16px 16px 24px; flex: 1; min-height: 0; overflow-y: auto; }
 .panel { display: none; }
 .panel.on { display: block; }
 html:not(.js) .panel { display: block; }
@@ -111,7 +127,8 @@ input[type=text]:focus { border-color: var(--accent); box-shadow: 0 0 0 1px rgba
 .formfoot .desc { flex: 1; }
 
 /* Buttons: primary (gold), accent (bronze), quiet. */
-.btn { height: 30px; padding: 0 16px; border-radius: 4px; font: 15px "Marcellus", Georgia, serif; text-shadow: var(--shadow); cursor: pointer; white-space: nowrap;
+.btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none;
+  height: 30px; padding: 0 16px; border-radius: 4px; font: 15px "Marcellus", Georgia, serif; text-shadow: var(--shadow); cursor: pointer; white-space: nowrap;
   border: 1px solid var(--chromeDim); background: #241c12; color: var(--text); }
 .btn:hover { background: var(--rowHover); }
 .btn:active { background: var(--titleBG); }

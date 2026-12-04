@@ -278,3 +278,34 @@ func TestStatusLine(t *testing.T) {
 	}
 	_ = context.Background
 }
+
+func TestWaitingAndHeldInWords(t *testing.T) {
+	got := waiting([]upload.Skipped{
+		{Kind: "guild", ID: "aaaaaaaa", Guild: "Mock Guild", Realm: "Testrealm"},
+		{Kind: "guild", ID: "bbbbbbbb", Guild: "Mock Guild", Realm: "Testrealm"},
+		{Kind: "raid", ID: "a1b2c3", Guild: "Mock Guild", Realm: "Testrealm"},
+		{Kind: "raid", ID: "d4e5f6", Guild: "Other", Realm: "Testrealm"},
+		{Kind: "raid", ID: "0a0b0c"},
+	})
+	want := []waitView{
+		{Guild: "Mock Guild", Realm: "Testrealm", What: "The roster and 1 raid log"},
+		{Guild: "Other", Realm: "Testrealm", What: "1 raid log"},
+		{Guild: "Outside a guild", What: "1 raid log"},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("got %+v", got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("%d: got %+v, want %+v", i, got[i], want[i])
+		}
+	}
+	h := held([]upload.Skipped{
+		{Kind: "raid", ID: "a1b2c3", Guild: "Mock Guild", Reason: "refused"},
+		{Kind: "guild", ID: "aaaaaaaa", Guild: "Mock Guild", Reason: "rejected", Message: "Roster too large"},
+	})
+	if len(h) != 1 || len(h[0].Items) != 2 || h[0].Items[0].What != "Raid log" || !strings.Contains(h[0].Items[0].Why, "lacks the right") ||
+		h[0].Items[1] != (heldItem{What: "Roster", Why: "Roster too large"}) {
+		t.Errorf("held = %+v", h)
+	}
+}

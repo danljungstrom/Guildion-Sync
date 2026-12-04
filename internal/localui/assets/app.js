@@ -6,6 +6,14 @@
   var TABS = ["guilds", "game", "settings"];
   var ALIAS = { link: "guilds", folder: "game" };
   var base = location.pathname.replace(/[^/]*$/, ""); // the secret prefix, ending in "/"
+  // In the app window (WebKitGTK) the window's own controls are message
+  // handlers; in a browser they are missing and the page draws none.
+  var wk = window.webkit && window.webkit.messageHandlers;
+  var native = !!(wk && wk.gsDrag);
+  if (native) document.documentElement.classList.add("native");
+  function win(name, value) {
+    if (native && wk[name]) wk[name].postMessage(value === undefined ? "" : value);
+  }
 
   function current() {
     var h = location.hash.slice(1);
@@ -41,6 +49,7 @@
       if (next) document.getElementById("app").replaceWith(next);
       bind();
       showTab(current());
+      fit();
       return;
     }
     document.querySelectorAll("[data-live]").forEach(function (el) {
@@ -48,6 +57,33 @@
       if (fresh && fresh.innerHTML !== el.innerHTML) el.replaceWith(fresh);
     });
     bind();
+    fit();
+  }
+
+  // fit asks the window for the height that shows the tallest tab without
+  // scrolling; the window keeps within the screen.
+  var fitted = 0;
+  function fit() {
+    if (!native) return;
+    var main = document.querySelector("main");
+    var panels = document.querySelectorAll(".panel");
+    if (!main || !panels.length) return;
+    var on = document.querySelector(".panel.on");
+    main.style.flex = "none";
+    main.style.overflow = "visible";
+    var tallest = 0;
+    panels.forEach(function (p) {
+      panels.forEach(function (q) { q.classList.toggle("on", q === p); });
+      tallest = Math.max(tallest, main.offsetHeight);
+    });
+    panels.forEach(function (q) { q.classList.toggle("on", q === on); });
+    main.style.flex = "";
+    main.style.overflow = "";
+    var need = Math.ceil(main.offsetTop + tallest);
+    if (need !== fitted) {
+      fitted = need;
+      win("gsSize", need);
+    }
   }
 
   function parse(text) {
@@ -125,6 +161,16 @@
   }
 
   document.addEventListener("click", function (ev) {
+    var c = ev.target.closest("[data-wctl]");
+    if (c) { win(c.dataset.wctl); return; }
+    var f = ev.target.closest("[data-focus]");
+    if (f) {
+      ev.preventDefault();
+      showTab(current());
+      var el = document.getElementById(f.dataset.focus);
+      if (el) { el.scrollIntoView({ block: "center" }); el.focus(); }
+      return;
+    }
     var t = ev.target.closest(".tab[data-tab]");
     if (!t) return;
     ev.preventDefault();
@@ -135,14 +181,30 @@
     showTab(current());
     focusFor(location.hash.slice(1));
   });
-  // Esc leaves a field, like the addon's edit boxes.
+  // Esc leaves a field, like the addon's edit boxes; Ctrl+W closes the window.
   document.addEventListener("keydown", function (ev) {
     if (ev.key === "Escape" && document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    if (ev.ctrlKey && (ev.key === "w" || ev.key === "W")) { ev.preventDefault(); win("gsClose"); }
+  });
+  // The banner moves the window; a double click maximizes it.
+  function handle(ev) {
+    return ev.target.closest(".banner") && !ev.target.closest("button, a, input, form, .wctl");
+  }
+  // Timed here: once a move has started, the page may not see the click end.
+  var lastDown = 0;
+  document.addEventListener("mousedown", function (ev) {
+    if (!native || ev.button !== 0 || !handle(ev)) return;
+    ev.preventDefault();
+    var now = Date.now();
+    if (now - lastDown < 400) { lastDown = 0; win("gsMax"); return; }
+    lastDown = now;
+    win("gsDrag");
   });
 
   bind();
   showTab(current());
   focusFor(location.hash.slice(1));
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit); else fit();
   setInterval(poll, 3000);
   document.addEventListener("visibilitychange", poll);
 })();

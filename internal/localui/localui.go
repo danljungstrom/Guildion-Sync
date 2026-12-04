@@ -34,6 +34,7 @@ import (
 	"time"
 
 	"github.com/danljungstrom/Guildion-Sync/internal/app"
+	"github.com/danljungstrom/Guildion-Sync/internal/outbox"
 	"github.com/danljungstrom/Guildion-Sync/internal/brand"
 	"github.com/danljungstrom/Guildion-Sync/internal/config"
 	"github.com/danljungstrom/Guildion-Sync/internal/upload"
@@ -216,7 +217,21 @@ type view struct {
 	DirOK     string
 	SetError  string
 	Notice    string
+	Waiting   []waitView // what the addon holds for guilds not linked here, per guild
+	Held      []heldView // what a guild site did not accept, per guild
 }
+
+type waitView struct {
+	Guild, Realm string
+	What         string // "The roster and 2 raid logs"
+}
+
+type heldView struct {
+	Guild string
+	Items []heldItem
+}
+
+type heldItem struct{ What, Why string }
 
 type guildView struct {
 	Name, Realm, SiteURL, Status string
@@ -315,10 +330,87 @@ func (u *UI) handle(w http.ResponseWriter, r *http.Request, action string) {
 		}
 		v.Guilds = append(v.Guilds, gv)
 	}
+	v.Waiting = waiting(v.Snapshot.Report.NotLinked)
+	v.Held = held(v.Snapshot.Report.Held)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := page.Execute(w, v); err != nil && u.Log != nil {
 		u.Log.Warn("settings page could not be written", "error", err)
 	}
+}
+
+// waiting groups the entries for unlinked guilds by guild, in words: the
+// addon keeps several roster versions, but only the newest is ever sent.
+func waiting(list []upload.Skipped) []waitView {
+	type count struct {
+		w             waitView
+		raids, roster int
+	}
+	var order []string
+	by := map[string]*count{}
+	for _, s := range list {
+		key := s.Guild + "\x00" + s.Realm
+		c := by[key]
+		if c == nil {
+			c = &count{w: waitView{Guild: s.Guild, Realm: s.Realm}}
+			if s.Guild == "" {
+				c.w.Guild = "Outside a guild"
+			}
+			by[key] = c
+			order = append(order, key)
+		}
+		switch s.Kind {
+		case outbox.KindRaid:
+			c.raids++
+		case outbox.KindGuild:
+			c.roster++
+		}
+	}
+	out := make([]waitView, 0, len(order))
+	for _, k := range order {
+		c := by[k]
+		var parts []string
+		if c.roster > 0 {
+			parts = append(parts, "the roster")
+		}
+		if c.raids > 0 {
+			parts = append(parts, plural(c.raids, "raid log", "raid logs"))
+		}
+		if len(parts) == 0 {
+			parts = append(parts, "exports")
+		}
+		what := strings.Join(parts, " and ")
+		c.w.What = strings.ToUpper(what[:1]) + what[1:]
+		out = append(out, c.w)
+	}
+	return out
+}
+
+// held groups what the sites did not take by guild, with the site's reason.
+func held(list []upload.Skipped) []heldView {
+	var out []heldView
+	idx := map[string]int{}
+	for _, s := range list {
+		i, ok := idx[s.Guild]
+		if !ok {
+			i = len(out)
+			idx[s.Guild] = i
+			out = append(out, heldView{Guild: s.Guild})
+		}
+		it := heldItem{What: "Raid log", Why: s.Message}
+		if s.Kind == outbox.KindGuild {
+			it.What = "Roster"
+		}
+		if it.Why == "" {
+			switch s.Reason {
+			case "refused":
+				it.Why = "Your account on the guild site lacks the right for this. Tried again once a day."
+			default:
+				it.Why = "The guild site could not use it."
+			}
+		}
+		out[i].Items = append(out[i].Items, it)
+	}
+	return out
 }
 
 // State is the app's one-line state, shared with the tray's first item.

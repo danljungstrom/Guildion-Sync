@@ -15,9 +15,10 @@ import (
 // GTK 3 and WebKitGTK, opened with dlopen. WebKitGTK 4.1 is the GTK 3 build
 // with libsoup 3 (Arch, Fedora, Debian 12+, Ubuntu 22.04+); 4.0 is the older
 // libsoup 2 build of the same API.
-var libNames = struct{ gtk, webkit, gobject, glib, gdkpixbuf []string }{
+var libNames = struct{ gtk, webkit, jsc, gobject, glib, gdkpixbuf []string }{
 	gtk:       []string{"libgtk-3.so.0"},
 	webkit:    []string{"libwebkit2gtk-4.1.so.0", "libwebkit2gtk-4.0.so.37"},
+	jsc:       []string{"libjavascriptcoregtk-4.1.so.0", "libjavascriptcoregtk-4.0.so.18"},
 	gobject:   []string{"libgobject-2.0.so.0"},
 	glib:      []string{"libglib-2.0.so.0"},
 	gdkpixbuf: []string{"libgdk_pixbuf-2.0.so.0"},
@@ -49,7 +50,52 @@ type gtkAPI struct {
 	webViewGetContext    func(v uintptr) uintptr
 	contextSetCacheModel func(ctx uintptr, model int32)
 	hitTestIsEditable    func(hit uintptr) bool
+
+	// No system title bar: a client-side frame with an empty title bar
+	// (shadow and resize edges only); the page draws its own controls and
+	// asks for these through WebKit message handlers.
+	gtkWindowSetTitlebar  func(w, bar uintptr)
+	gtkBoxNew             func(orientation, spacing int32) uintptr
+	gtkWindowMaximize     func(w uintptr)
+	gtkWindowUnmaximize   func(w uintptr)
+	gtkWindowIsMaximized  func(w uintptr) bool
+	gtkWindowClose        func(w uintptr)
+	gtkWindowBeginMove    func(w uintptr, button, x, y int32, time uint32)
+	gtkCSSProviderNew     func() uintptr
+	gtkCSSProviderLoad    func(p uintptr, data string, length int, err uintptr) bool
+	gtkAddProviderScreen  func(screen, provider uintptr, priority uint32)
+	gdkScreenDefault      func() uintptr
+	gdkDisplayDefault     func() uintptr
+	gdkDisplayDefaultSeat func(d uintptr) uintptr
+	gdkSeatGetPointer     func(seat uintptr) uintptr
+	gdkDeviceGetPosition  func(dev uintptr, screen uintptr, x, y *int32)
+	webViewContentManager func(v uintptr) uintptr
+	registerMessage       func(m uintptr, name string) bool
+	jsResultValue         func(result uintptr) uintptr
+	jscToInt32            func(value uintptr) int32
+	gtkWidgetHide         func(w uintptr)
+	gtkWindowResize       func(w uintptr, width, height int32)
+	gtkWindowGetSize      func(w uintptr, width, height *int32)
+	gtkWidgetGetWindow    func(w uintptr) uintptr
+	gdkMonitorAtWindow    func(d, w uintptr) uintptr
+	gdkPrimaryMonitor     func(d uintptr) uintptr
+	gdkMonitorWorkarea    func(m uintptr, r *gdkRect)
 }
+
+type gdkRect struct{ X, Y, W, H int32 }
+
+// The page's window controls: window.webkit.messageHandlers.<name>.
+// gsSize carries the height in CSS pixels that shows the page unscrolled.
+var messages = []string{"gsDrag", "gsMin", "gsMax", "gsClose", "gsSize"}
+
+// frameCSS: no theme border or rounded corners round the page, which draws
+// its own 1 px gold edge; only a shadow outside it.
+const frameCSS = `
+window.csd, window.csd decoration { border-radius: 0; }
+window.csd decoration { border: none; box-shadow: 0 3px 12px 1px rgba(0, 0, 0, .6); margin: 8px; }
+window.csd:backdrop decoration { box-shadow: 0 2px 8px 1px rgba(0, 0, 0, .45); }
+window.maximized decoration, window.fullscreen decoration, window.tiled decoration { box-shadow: none; margin: 0; }
+`
 
 type impl struct{}
 
@@ -66,7 +112,7 @@ var gui struct {
 	pending string // the address the next idle call loads
 	opts    *Options
 
-	idleCB, destroyCB, menuCB uintptr
+	idleCB, destroyCB, menuCB, msgCB uintptr
 }
 
 func open(names []string) (uintptr, error) {
@@ -84,7 +130,7 @@ func open(names []string) (uintptr, error) {
 func load() error {
 	libs := map[string]uintptr{}
 	for name, list := range map[string][]string{
-		"gtk": libNames.gtk, "webkit": libNames.webkit, "gobject": libNames.gobject,
+		"gtk": libNames.gtk, "webkit": libNames.webkit, "jsc": libNames.jsc, "gobject": libNames.gobject,
 		"glib": libNames.glib, "gdkpixbuf": libNames.gdkpixbuf,
 	} {
 		h, err := open(list)
@@ -119,6 +165,32 @@ func load() error {
 	reg("webkit", &a.webViewGetContext, "webkit_web_view_get_context")
 	reg("webkit", &a.contextSetCacheModel, "webkit_web_context_set_cache_model")
 	reg("webkit", &a.hitTestIsEditable, "webkit_hit_test_result_context_is_editable")
+	reg("gtk", &a.gtkWindowSetTitlebar, "gtk_window_set_titlebar")
+	reg("gtk", &a.gtkBoxNew, "gtk_box_new")
+	reg("gtk", &a.gtkWindowMaximize, "gtk_window_maximize")
+	reg("gtk", &a.gtkWindowUnmaximize, "gtk_window_unmaximize")
+	reg("gtk", &a.gtkWindowIsMaximized, "gtk_window_is_maximized")
+	reg("gtk", &a.gtkWindowClose, "gtk_window_close")
+	reg("gtk", &a.gtkWindowBeginMove, "gtk_window_begin_move_drag")
+	reg("gtk", &a.gtkCSSProviderNew, "gtk_css_provider_new")
+	reg("gtk", &a.gtkCSSProviderLoad, "gtk_css_provider_load_from_data")
+	reg("gtk", &a.gtkAddProviderScreen, "gtk_style_context_add_provider_for_screen")
+	reg("gtk", &a.gdkScreenDefault, "gdk_screen_get_default") // GDK comes in with GTK
+	reg("gtk", &a.gdkDisplayDefault, "gdk_display_get_default")
+	reg("gtk", &a.gdkDisplayDefaultSeat, "gdk_display_get_default_seat")
+	reg("gtk", &a.gdkSeatGetPointer, "gdk_seat_get_pointer")
+	reg("gtk", &a.gdkDeviceGetPosition, "gdk_device_get_position")
+	reg("webkit", &a.webViewContentManager, "webkit_web_view_get_user_content_manager")
+	reg("webkit", &a.registerMessage, "webkit_user_content_manager_register_script_message_handler")
+	reg("webkit", &a.jsResultValue, "webkit_javascript_result_get_js_value")
+	reg("jsc", &a.jscToInt32, "jsc_value_to_int32")
+	reg("gtk", &a.gtkWidgetHide, "gtk_widget_hide")
+	reg("gtk", &a.gtkWindowResize, "gtk_window_resize")
+	reg("gtk", &a.gtkWindowGetSize, "gtk_window_get_size")
+	reg("gtk", &a.gtkWidgetGetWindow, "gtk_widget_get_window")
+	reg("gtk", &a.gdkMonitorAtWindow, "gdk_display_get_monitor_at_window")
+	reg("gtk", &a.gdkPrimaryMonitor, "gdk_display_get_primary_monitor")
+	reg("gtk", &a.gdkMonitorWorkarea, "gdk_monitor_get_workarea")
 
 	// Created once: purego callbacks are never freed.
 	gui.idleCB = purego.NewCallback(func(uintptr) uintptr { onIdle(); return 0 })
@@ -131,7 +203,86 @@ func load() error {
 		}
 		return 1
 	})
+	gui.msgCB = purego.NewCallback(func(_, result, which uintptr) uintptr { onMessage(which, result); return 0 })
 	return nil
+}
+
+// onMessage runs on the GTK thread when the page presses a window control.
+func onMessage(which, result uintptr) {
+	a, w := &gui.api, gui.window
+	if w == 0 || int(which) >= len(messages) {
+		return
+	}
+	switch messages[which] {
+	case "gsDrag":
+		// Sent from the page's mousedown, so the button is still held:
+		// Wayland takes the serial of that press, X11 the pointer position.
+		var x, y int32
+		if d := a.gdkDisplayDefault(); d != 0 {
+			if seat := a.gdkDisplayDefaultSeat(d); seat != 0 {
+				if p := a.gdkSeatGetPointer(seat); p != 0 {
+					a.gdkDeviceGetPosition(p, 0, &x, &y)
+				}
+			}
+		}
+		a.gtkWindowBeginMove(w, 1, x, y, 0)
+	case "gsMin":
+		// To the tray: hidden, not iconified; the tray or a second start
+		// brings it back.
+		a.gtkWidgetHide(w)
+	case "gsMax":
+		if a.gtkWindowIsMaximized(w) {
+			a.gtkWindowUnmaximize(w)
+		} else {
+			a.gtkWindowMaximize(w)
+		}
+	case "gsClose":
+		a.gtkWindowClose(w) // like the system close: the app stays in the tray
+	case "gsSize":
+		if result == 0 || a.gtkWindowIsMaximized(w) {
+			return
+		}
+		v := a.jsResultValue(result)
+		if v == 0 {
+			return
+		}
+		fitHeight(w, a.jscToInt32(v))
+	}
+}
+
+// fitHeight makes the window as tall as the page asks, within the work
+// area of its screen (less room for the frame's shadow), never below 420.
+func fitHeight(w uintptr, want int32) {
+	a := &gui.api
+	if want <= 0 {
+		return
+	}
+	var width, height int32
+	a.gtkWindowGetSize(w, &width, &height)
+	limit := int32(0)
+	if d := a.gdkDisplayDefault(); d != 0 {
+		var mon uintptr
+		if gw := a.gtkWidgetGetWindow(w); gw != 0 {
+			mon = a.gdkMonitorAtWindow(d, gw)
+		}
+		if mon == 0 {
+			mon = a.gdkPrimaryMonitor(d)
+		}
+		if mon != 0 {
+			var r gdkRect
+			a.gdkMonitorWorkarea(mon, &r)
+			limit = r.H - 24
+		}
+	}
+	if limit > 0 && want > limit {
+		want = limit
+	}
+	if want < 420 {
+		want = 420
+	}
+	if want != height {
+		a.gtkWindowResize(w, width, want)
+	}
 }
 
 // loop is the GTK thread: it initialises GTK and runs its main loop for the
@@ -148,6 +299,11 @@ func loop(appID string) {
 	}
 	if s := a.gtkSettingsDefault(); s != 0 {
 		a.gObjectSetBool(s, "gtk-application-prefer-dark-theme", true, 0)
+	}
+	if screen := a.gdkScreenDefault(); screen != 0 {
+		if p := a.gtkCSSProviderNew(); p != 0 && a.gtkCSSProviderLoad(p, frameCSS, -1, 0) {
+			a.gtkAddProviderScreen(screen, p, 600) // GTK_STYLE_PROVIDER_PRIORITY_APPLICATION
+		}
 	}
 	gui.started <- nil
 	a.gtkMain()
@@ -167,6 +323,7 @@ func onIdle() {
 		w := a.gtkWindowNew(0)
 		a.gtkWindowSetTitle(w, o.Title)
 		a.gtkWindowSetSize(w, int32(o.Width), int32(o.Height))
+		a.gtkWindowSetTitlebar(w, a.gtkBoxNew(0, 0)) // empty: no title bar, frame drawn by GTK
 		if icon := iconFile(o.Icon); icon != "" {
 			if pb := a.pixbufFromFile(icon, 0); pb != 0 {
 				a.gtkWindowSetIcon(w, pb)
@@ -180,6 +337,13 @@ func onIdle() {
 			a.contextSetCacheModel(ctx, 0) // WEBKIT_CACHE_MODEL_DOCUMENT_VIEWER: no disk cache
 		}
 		a.gSignalConnect(v, "context-menu", gui.menuCB, 0, 0, 0)
+		if m := a.webViewContentManager(v); m != 0 {
+			for i, name := range messages {
+				if a.registerMessage(m, name) {
+					a.gSignalConnect(m, "script-message-received::"+name, gui.msgCB, uintptr(i), 0, 0)
+				}
+			}
+		}
 		a.gSignalConnect(w, "destroy", gui.destroyCB, 0, 0, 0)
 		a.gtkContainerAdd(w, v)
 		gui.window, gui.view = w, v

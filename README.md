@@ -12,7 +12,7 @@ WoW addons cannot use the network. The game writes an addon's data to disk on `/
 
 **Windows**: unpack the zip and run `guildion-sync.exe`. The build is not signed yet, so SmartScreen will ask once. The window uses WebView2, which is part of Windows 10 and 11. To start it at login, put a shortcut in `shell:startup`.
 
-Starting the app while it already runs (from the menu, or the exe again) opens the running one's window. `guildion-sync --open` starts it with the window showing; plain `guildion-sync` starts in the tray.
+On Linux the window has no system title bar: drag it by the banner, double-click the banner to maximise, **–** sends it to the tray and **×** (or Ctrl+W) closes it; the app keeps running in the tray either way. It sizes itself to show the tallest tab without scrolling when the screen has room. Starting the app while it already runs (from the menu, or the exe again) opens the running one's window. `guildion-sync --open` starts it with the window showing; plain `guildion-sync` starts in the tray.
 
 **From source**: Go 1.27 or newer, then `go build ./cmd/guildion-sync`. No C compiler needed. The Linux build uses the system C library at run time (glibc; it loads GTK and WebKitGTK from it when the window opens), so it does not run on musl systems such as Alpine.
 

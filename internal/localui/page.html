@@ -21,6 +21,10 @@
       {{if .Snapshot.Config.Paused}}<input type="hidden" name="on" value="0"><button class="btn accent small" type="submit">Resume uploads</button>
       {{else}}<input type="hidden" name="on" value="1"><button class="btn small" type="submit">Pause</button>{{end}}
     </form>
+    <div class="wctl">
+      <button type="button" data-wctl="gsMin" title="Minimize to tray" aria-label="Minimize to tray"><svg viewBox="0 0 12 12"><path d="M2 9.5h8"/></svg></button>
+      <button type="button" data-wctl="gsClose" title="Close (keeps running in the tray)" aria-label="Close"><svg viewBox="0 0 12 12"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg></button>
+    </div>
   </header>
 
   <nav class="tabs" role="tablist">
@@ -56,20 +60,27 @@
       {{end}}
 
       <div id="pending" data-live>
-      {{if .Snapshot.Report.NotLinked}}
+      {{if .Waiting}}
       <section class="warn">
-        <h2>Waiting for a guild link <span class="count">{{len .Snapshot.Report.NotLinked}}</span></h2>
-        <p class="note">The addon recorded these for a guild that is not linked on this computer. They stay in the addon until it is.</p>
+        <h2>Waiting for a guild link</h2>
+        <p class="note">The addon has saved these for a guild that is not linked on this computer. Link the guild below and they upload by themselves.</p>
         <ul class="list">
-          {{range .Snapshot.Report.NotLinked}}<li><div class="grow">{{.Kind}} <code>{{.ID}}</code><div class="sub">{{if .Guild}}{{.Guild}}{{if .Realm}} ({{.Realm}}){{end}}{{else}}recorded outside a guild{{end}}</div></div></li>{{end}}
+          {{range .Waiting}}
+          <li><span class="dot warn"></span>
+            <div class="grow"><span class="name">{{.Guild}}</span>{{if .Realm}}<span class="realm">{{.Realm}}</span>{{end}}<div class="sub">{{.What}} ready to upload</div></div>
+            <div class="tools"><a class="btn small" href="#link" data-focus="site">Link guild</a></div>
+          </li>
+          {{end}}
         </ul>
       </section>
       {{end}}
-      {{if .Snapshot.Report.Held}}
+      {{if .Held}}
       <section class="warn">
-        <h2>Not accepted by the guild site <span class="count">{{len .Snapshot.Report.Held}}</span></h2>
+        <h2>Not accepted by the guild site</h2>
         <ul class="list">
-          {{range .Snapshot.Report.Held}}<li><span class="dot bad"></span><div class="grow">{{.Kind}} <code>{{.ID}}</code><div class="sub">{{.Guild}}: {{.Reason}}{{if .Message}} &ndash; {{.Message}}{{end}}</div></div></li>{{end}}
+          {{range .Held}}{{$g := .Guild}}{{range .Items}}
+          <li><span class="dot bad"></span><div class="grow"><span class="name">{{.What}}</span>{{if $g}}<span class="realm">{{$g}}</span>{{end}}<div class="sub">{{.Why}}</div></div></li>
+          {{end}}{{end}}
         </ul>
       </section>
       {{end}}
