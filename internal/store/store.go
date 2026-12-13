@@ -29,8 +29,8 @@ const (
 // MaxSHAs bounds how many accepted versions of one raid are remembered.
 const MaxSHAs = 32
 
-// RaidRecord remembers the versions of one raid log (guild + realm + id)
-// the server has accepted.
+// RaidRecord remembers the versions of one raid log (site + guild + realm +
+// id) that site has accepted.
 type RaidRecord struct {
 	SHAs     []string  `json:"shas"`     // SHA-256 of every accepted data, oldest first
 	Last     string    `json:"last"`     // the version the server holds now
@@ -97,15 +97,22 @@ type Site struct {
 // State is the content of state.json.
 type State struct {
 	Version int `json:"version"`
-	// Raids: "<guild>@<realm>|<id>" (lower case) -> accepted versions.
+	// Keys hold the site URL, as each site keeps its own uploads: a guild
+	// linked to a test site and later to the real one sends the real one
+	// everything. Keys written before that (without the site) match nothing
+	// and age out through Prune; the site answers what they would have
+	// skipped with "duplicate".
+	//
+	// Raids: "<site URL> <guild>@<realm>|<id>" (guild and realm lower case)
+	// -> accepted versions.
 	Raids map[string]*RaidRecord `json:"raids"`
-	// Rosters: "<guild>@<realm>" (lower case) -> last accepted roster.
+	// Rosters: "<site URL> <guild>@<realm>" -> last accepted roster.
 	Rosters map[string]*RosterRecord `json:"rosters"`
 	// Seen: file path -> raid key -> SHA-256 of the data that file held when
 	// the entry was last settled (accepted or known). It tells "this file
 	// went back to an older version" from "another file holds an older one".
 	Seen map[string]map[string]string `json:"seen"`
-	// Held: "<kind>|<guild>@<realm>|<id>" -> why the server would not take it.
+	// Held: "<kind>|<site URL> <guild>@<realm>|<id>" -> why that site would not take it.
 	Held map[string]*Held `json:"held"`
 	// Sites: site URL -> availability.
 	Sites map[string]*Site `json:"sites"`

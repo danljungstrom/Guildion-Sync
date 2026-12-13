@@ -126,7 +126,8 @@ type action struct {
 	entry outbox.Entry
 	sha   string
 	gi    int      // index into Input.Guilds
-	key   string   // raid: store key; guild: guild key
+	key   string   // raid: store key; guild: site guild key
+	held  string   // key in State.Held
 	files []string // raid: files holding this exact version
 }
 
@@ -224,20 +225,21 @@ func (e *Engine) Process(ctx context.Context, in Input) Report {
 				rep.UnknownKinds++
 				continue
 			}
-			gk := en.GuildKey()
 			gi, linked := route(in.Guilds, en.Guild, en.Realm)
 			if !linked {
-				if k := en.Kind + "|" + gk + "|" + en.ID; !notLinked[k] {
+				if k := en.Kind + "|" + en.GuildKey() + "|" + en.ID; !notLinked[k] {
 					notLinked[k] = true
 					rep.NotLinked = append(rep.NotLinked, Skipped{Kind: en.Kind, ID: en.ID, Guild: en.Guild, Realm: en.Realm, Reason: "not linked"})
 				}
 				continue
 			}
+			gk := siteGuildKey(in.Guilds[gi], en)
+			hk := heldKey(en.Kind, gk, en.ID)
 			switch en.Kind {
 			case outbox.KindGuild:
 				// The addon keeps the newest last, so a tie goes to the later entry.
 				if cur := newest[gk]; cur == nil || en.At >= cur.entry.At {
-					newest[gk] = &action{entry: en, gi: gi, key: gk}
+					newest[gk] = &action{entry: en, gi: gi, key: gk, held: hk}
 				}
 			case outbox.KindRaid:
 				sha := en.SHA()
@@ -258,8 +260,8 @@ func (e *Engine) Process(ctx context.Context, in Input) Report {
 					if settle(st, file, key, sha) {
 						dirty = true
 					}
-					if _, held := st.Held[heldKey(en.Kind, gk, en.ID)]; held {
-						delete(st.Held, heldKey(en.Kind, gk, en.ID))
+					if _, held := st.Held[hk]; held {
+						delete(st.Held, hk)
 						dirty = true
 					}
 					continue
@@ -268,7 +270,7 @@ func (e *Engine) Process(ctx context.Context, in Input) Report {
 					a.files = append(a.files, file)
 					continue
 				}
-				a := &action{entry: en, sha: sha, gi: gi, key: key, files: []string{file}}
+				a := &action{entry: en, sha: sha, gi: gi, key: key, held: hk, files: []string{file}}
 				raidActs[key+"|"+sha] = a
 				actions = append(actions, a)
 			}
@@ -278,8 +280,8 @@ func (e *Engine) Process(ctx context.Context, in Input) Report {
 	for gk, a := range newest {
 		rec := st.Rosters[gk]
 		if rec != nil && (a.entry.ID == rec.ID || a.entry.At < rec.EntryAt) {
-			if _, held := st.Held[heldKey(a.entry.Kind, gk, a.entry.ID)]; held && a.entry.ID == rec.ID {
-				delete(st.Held, heldKey(a.entry.Kind, gk, a.entry.ID))
+			if _, held := st.Held[a.held]; held && a.entry.ID == rec.ID {
+				delete(st.Held, a.held)
 				dirty = true
 			}
 			continue
@@ -303,7 +305,7 @@ func (e *Engine) Process(ctx context.Context, in Input) Report {
 	perGuild := make([][]*action, len(in.Guilds))
 	for _, a := range actions {
 		gs := &rep.Guilds[a.gi]
-		hk := heldKey(a.entry.Kind, a.entry.GuildKey(), a.entry.ID)
+		hk := a.held
 		if h := st.Held[hk]; h != nil {
 			switch {
 			case h.SHA != a.sha:
@@ -393,7 +395,7 @@ func (e *Engine) send(ctx context.Context, st *store.State, now time.Time, g con
 	token secrets.Token, a *action, gs *GuildStatus, rep *Report, accepted *[]func()) (stop bool) {
 	en := a.entry
 	log := e.logger().With("guild", g.Name, "kind", en.Kind, "id", en.ID)
-	hk := heldKey(en.Kind, en.GuildKey(), en.ID)
+	hk := a.held
 
 	status, err := e.Client.Upload(ctx, g.SiteURL, token, api.UploadRequest{
 		ID: en.ID, Kind: en.Kind, Guild: en.Guild, Realm: en.Realm, Data: en.Data,
@@ -499,6 +501,11 @@ func (e *Engine) logger() *slog.Logger {
 
 func heldKey(kind, guildKey, id string) string { return kind + "|" + guildKey + "|" + id }
 
+// siteGuildKey is the in-game guild as one site knows it: "<site URL> <guild>@<realm>".
+// What a site accepted or refused is that site's alone, so a guild linked to a
+// test site first and the real one later sends the real one everything.
+func siteGuildKey(g config.Guild, en outbox.Entry) string { return g.SiteURL + " " + en.GuildKey() }
+
 // route picks the linked guild an entry recorded for guild + realm belongs to.
 //
 // The guild name must match (case and outer spaces aside, as the site
@@ -543,18 +550,10 @@ func realmKey(s string) string {
 	}, s)
 }
 
-// heldFor reports whether a held entry's key belongs to linked guild g.
+// heldFor reports whether a held entry's key belongs to linked guild g's site.
 func heldFor(key string, g config.Guild) bool {
 	parts := strings.SplitN(key, "|", 3)
-	if len(parts) != 3 {
-		return false
-	}
-	at := strings.LastIndex(parts[1], "@")
-	if at < 0 || nameKey(g.Name) == "" || parts[1][:at] != nameKey(g.Name) {
-		return false
-	}
-	rk := realmKey(g.Realm)
-	return rk == "" || rk == realmKey(parts[1][at+1:])
+	return len(parts) == 3 && strings.HasPrefix(parts[1], g.SiteURL+" ")
 }
 
 // settle notes that file holds sha for a raid and nothing is owed for it.

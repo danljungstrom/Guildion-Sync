@@ -4,7 +4,7 @@ Uploads what the [Guildion addon](https://github.com/danljungstrom/Guildion-Addo
 
 WoW addons cannot use the network. The game writes an addon's data to disk on `/reload`, logout or exit; this app watches that file and uploads what is new. It sits in the tray on a desktop, with a window in the addon's own look (its colours, fonts and coin), or runs without one on a server.
 
-> Status: early. The web app's upload API is not live yet; the app is built against [docs/API.md](docs/API.md).
+> Status: early. Guildion sites take uploads since December 2026; the contract is [docs/API.md](docs/API.md).
 
 ## Install
 
@@ -98,7 +98,7 @@ Changes are noticed through file notifications plus a check every 30 seconds, an
 | `tokenStore` | `auto`: OS keychain, a file if none answers. `file`: always the file |
 | `guilds` | filled in by linking; edit with `link` / `unlink` |
 
-Other files there: `state.json` (what has been uploaded; delete it and everything in the addon's outbox is offered again, which the site answers with "duplicate"), `update.json`, `lock`, `app.sock` (how a second start reaches the running app), `webview/` (WebView2's own files, Windows only), and `tokens.json` only when the keychain is not used.
+Other files there: `state.json` (what each site has taken, kept per site, so a guild linked to a test site first still sends the real one everything; delete it and everything in the addon's outbox is offered again, which the site answers with "duplicate"), `update.json`, `lock`, `app.sock` (how a second start reaches the running app), `webview/` (WebView2's own files, Windows only), and `tokens.json` only when the keychain is not used.
 
 ## Tokens
 

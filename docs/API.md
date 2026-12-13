@@ -1,6 +1,6 @@
 # Sync API: the contract the app is coded against
 
-This is what Guildion Sync sends and what it does with each answer. The web app's upload API (PR 2) should implement exactly this; the code side of the contract is one file, [`internal/api/api.go`](../internal/api/api.go), and `cmd/guildion-fake-site` is a small working server that follows it.
+This is what Guildion Sync sends and what it does with each answer. The web app's upload API implements exactly this; the code side of the contract is one file, [`internal/api/api.go`](../internal/api/api.go), and `cmd/guildion-fake-site` is a small working server that follows it.
 
 Status: **provisional**. Nothing here has run against the real site yet.
 
@@ -103,7 +103,7 @@ Notes for the server:
 ## What the app keeps
 
 - The token: in the OS keychain (Secret Service / Windows Credential Manager) under service `guildion-sync`, account = the site URL; in `tokens.json` (mode 0600) in the settings folder when no keychain answers or `"tokenStore": "file"` is set. Never in `config.json`, `state.json` or a log line.
-- `state.json`: per raid the SHA-256 of each accepted `data`, per guild the last accepted roster id, refused/rejected entries with the server's `code` and `error`, and per site the backoff. No export data, no tokens.
+- `state.json`: per site and raid the SHA-256 of each accepted `data`, per site and guild the last accepted roster id, refused/rejected entries per site with the server's `code` and `error`, and per site the backoff. One site's answers never decide what another site gets. No export data, no tokens.
 
 ## Open questions for PR 2
 

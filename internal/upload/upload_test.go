@@ -690,3 +690,49 @@ func TestUploadsGoOldestFirst(t *testing.T) {
 		t.Fatalf("order: %s", got)
 	}
 }
+
+// A guild moved to another site (a test site first, then the real one) is a
+// new audience: what the first site accepted, or would not take, says nothing
+// about the second, and going back to the first sends nothing again.
+func TestEachSiteKeepsItsOwnRecord(t *testing.T) {
+	test, prod := newFakeSite(t), newFakeSite(t)
+	r := newRig(t, test)
+	r.files["f.lua"] = []outbox.Entry{
+		raid("000001", "GM1:one", 1),
+		raid("000002", "GM1:two", 2),
+		roster("aaaaaaaa", "GM1:roster", 3),
+	}
+	test.set(func(n int, req api.UploadRequest) (int, string, http.Header) {
+		if req.ID == "000002" {
+			return fail(422, "guild_mismatch", "This log is for another guild.")
+		}
+		return ok("accepted")
+	})
+	if rep := r.pass(); rep.Uploaded != 2 || test.count() != 3 {
+		t.Fatalf("test site: report = %+v, requests = %d", rep, test.count())
+	}
+
+	// Linked to the real site instead, same in-game guild.
+	if err := r.eng.Tokens.Set(prod.URL, secrets.NewToken(testToken)); err != nil {
+		t.Fatal(err)
+	}
+	moved := r.guilds[0]
+	moved.SiteURL, moved.LinkedAt = prod.URL, r.clock
+	r.guilds = []config.Guild{moved}
+	r.advance(time.Minute)
+	if rep := r.pass(); rep.Uploaded != 3 {
+		t.Fatalf("real site: report = %+v", rep)
+	}
+	if got, want := prod.ids(), "raid:000001:GM1:one raid:000002:GM1:two guild:aaaaaaaa:GM1:roster"; got != want {
+		t.Errorf("real site got %q\nwant          %q", got, want)
+	}
+
+	// Back on the test site: it still holds what it took, and still says no to the other.
+	back := r.guilds[0]
+	back.SiteURL, back.LinkedAt = test.URL, time.Time{}
+	r.guilds = []config.Guild{back}
+	r.advance(time.Minute)
+	if rep := r.pass(); rep.Uploaded != 0 || test.count() != 3 {
+		t.Errorf("test site again: report = %+v, requests = %d", rep, test.count())
+	}
+}
