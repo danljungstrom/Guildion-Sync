@@ -68,7 +68,7 @@ func (t *Tray) ready(ctx context.Context) {
 		item.Hide()
 		slots[i] = s
 	}
-	notLinked := systray.AddMenuItem("", "Raid logs or rosters of a guild that is not linked on this computer")
+	notLinked := systray.AddMenuItem("", "Raid logs, rosters or professions of a guild that is not linked on this computer")
 	notLinked.Hide()
 	systray.AddSeparator()
 	link := systray.AddMenuItem("Link a guild...", "")

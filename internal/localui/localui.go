@@ -34,9 +34,9 @@ import (
 	"time"
 
 	"github.com/danljungstrom/Guildion-Sync/internal/app"
-	"github.com/danljungstrom/Guildion-Sync/internal/outbox"
 	"github.com/danljungstrom/Guildion-Sync/internal/brand"
 	"github.com/danljungstrom/Guildion-Sync/internal/config"
+	"github.com/danljungstrom/Guildion-Sync/internal/outbox"
 	"github.com/danljungstrom/Guildion-Sync/internal/upload"
 )
 
@@ -263,7 +263,7 @@ func (u *UI) handle(w http.ResponseWriter, r *http.Request, action string) {
 			if err != nil {
 				v.LinkError = err.Error()
 			} else {
-				v.LinkOK = "Linked " + g.Title() + ". Raid logs and rosters for this guild now upload by themselves."
+				v.LinkOK = "Linked " + g.Title() + ". Raid logs, rosters and professions for this guild now upload by themselves."
 				v.Site = ""
 			}
 		case "unlink":
@@ -342,8 +342,8 @@ func (u *UI) handle(w http.ResponseWriter, r *http.Request, action string) {
 // addon keeps several roster versions, but only the newest is ever sent.
 func waiting(list []upload.Skipped) []waitView {
 	type count struct {
-		w             waitView
-		raids, roster int
+		w                    waitView
+		raids, roster, profs int
 	}
 	var order []string
 	by := map[string]*count{}
@@ -363,6 +363,8 @@ func waiting(list []upload.Skipped) []waitView {
 			c.raids++
 		case outbox.KindGuild:
 			c.roster++
+		case outbox.KindProfessions:
+			c.profs++
 		}
 	}
 	out := make([]waitView, 0, len(order))
@@ -375,14 +377,25 @@ func waiting(list []upload.Skipped) []waitView {
 		if c.raids > 0 {
 			parts = append(parts, plural(c.raids, "raid log", "raid logs"))
 		}
+		if c.profs > 0 {
+			parts = append(parts, "professions")
+		}
 		if len(parts) == 0 {
 			parts = append(parts, "exports")
 		}
-		what := strings.Join(parts, " and ")
+		what := joinWords(parts)
 		c.w.What = strings.ToUpper(what[:1]) + what[1:]
 		out = append(out, c.w)
 	}
 	return out
+}
+
+// joinWords lists words as "a", "a and b" or "a, b and c".
+func joinWords(parts []string) string {
+	if len(parts) < 3 {
+		return strings.Join(parts, " and ")
+	}
+	return strings.Join(parts[:len(parts)-1], ", ") + " and " + parts[len(parts)-1]
 }
 
 // held groups what the sites did not take by guild, with the site's reason.
@@ -397,8 +410,11 @@ func held(list []upload.Skipped) []heldView {
 			out = append(out, heldView{Guild: s.Guild})
 		}
 		it := heldItem{What: "Raid log", Why: s.Message}
-		if s.Kind == outbox.KindGuild {
+		switch s.Kind {
+		case outbox.KindGuild:
 			it.What = "Roster"
+		case outbox.KindProfessions:
+			it.What = "Professions"
 		}
 		if it.Why == "" {
 			switch s.Reason {

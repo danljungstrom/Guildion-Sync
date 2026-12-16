@@ -63,7 +63,7 @@ func (r *RaidRecord) Accept(sha string, now time.Time) {
 	r.Last, r.At, r.LastSeen = sha, now, now
 }
 
-// RosterRecord is the last roster a guild's site accepted.
+// RosterRecord is the last roster (or professions export) a guild's site accepted.
 type RosterRecord struct {
 	ID      string    `json:"id"`      // the roster fingerprint
 	EntryAt int64     `json:"entryAt"` // the outbox entry's own stamp
@@ -108,6 +108,10 @@ type State struct {
 	Raids map[string]*RaidRecord `json:"raids"`
 	// Rosters: "<site URL> <guild>@<realm>" -> last accepted roster.
 	Rosters map[string]*RosterRecord `json:"rosters"`
+	// Professions: "<site URL> <guild>@<realm>|<file path>" -> last accepted
+	// professions export. Per file, as each WoW account's SavedVariables
+	// holds its own characters.
+	Professions map[string]*RosterRecord `json:"professions,omitempty"`
 	// Seen: file path -> raid key -> SHA-256 of the data that file held when
 	// the entry was last settled (accepted or known). It tells "this file
 	// went back to an older version" from "another file holds an older one".
@@ -127,6 +131,9 @@ func (s *State) init() {
 	}
 	if s.Rosters == nil {
 		s.Rosters = map[string]*RosterRecord{}
+	}
+	if s.Professions == nil {
+		s.Professions = map[string]*RosterRecord{}
 	}
 	if s.Seen == nil {
 		s.Seen = map[string]map[string]string{}

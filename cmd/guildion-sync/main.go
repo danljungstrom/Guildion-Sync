@@ -1,5 +1,5 @@
 // Command guildion-sync reads the Guildion addon's saved data and uploads
-// finished raid logs and guild rosters to the guild's Guildion site.
+// finished raid logs, guild rosters and professions to the guild's Guildion site.
 //
 //	guildion-sync                 tray icon (desktop); started again, it shows the window
 //	guildion-sync --open          tray icon, and the window at once (the menu entry)
@@ -41,7 +41,7 @@ import (
 // version is set at build time: -ldflags "-X main.version=1.2.3".
 var version = "dev"
 
-const usage = `Guildion Sync %s - uploads the Guildion addon's raid logs and rosters.
+const usage = `Guildion Sync %s - uploads the Guildion addon's raid logs, rosters and professions.
 
 Usage:
   guildion-sync [flags]                 run with a tray icon (again: show its window)
