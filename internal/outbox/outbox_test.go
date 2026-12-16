@@ -33,13 +33,16 @@ func TestReadGoldenFixture(t *testing.T) {
 	if !raid.Known() || !guild.Known() {
 		t.Error("raid and guild must be known kinds")
 	}
+	if !(Entry{Kind: KindProfessions}).Known() {
+		t.Error("professions must be a known kind")
+	}
 }
 
 func TestParseEdgeCases(t *testing.T) {
 	src := `GuildionDB = {
 	["outbox"] = {
 		{ ["id"] = "000001", ["kind"] = "raid", ["guild"] = "", ["realm"] = "R", ["at"] = 10, ["data"] = "GM1:a" }, -- [1]
-		{ ["id"] = "p1", ["kind"] = "professions", ["guild"] = "G", ["realm"] = "R", ["at"] = 11.0, ["data"] = "GM1:b" }, -- [2]
+		{ ["id"] = "p1", ["kind"] = "gear", ["guild"] = "G", ["realm"] = "R", ["at"] = 11.0, ["data"] = "GM1:b" }, -- [2]
 		{ ["id"] = "000002", ["kind"] = "raid", ["at"] = 1.#INF, ["data"] = "GM1:c" }, -- [3] no guild, odd stamp
 		{ ["id"] = 5, ["kind"] = "raid", ["data"] = "GM1:d" }, -- [4] id is not a string
 		{ ["id"] = "000003", ["kind"] = "raid" }, -- [5] no data

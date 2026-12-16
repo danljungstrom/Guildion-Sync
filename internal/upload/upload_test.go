@@ -190,7 +190,7 @@ func TestRouting(t *testing.T) {
 		{ID: "000003", Kind: "raid", Guild: "", Realm: "Testrealm", At: 3, Data: "GM1:pug"},
 		{ID: "000004", Kind: "raid", Guild: "Test Guild", Realm: "Elsewhere", At: 4, Data: "GM1:other realm"},
 		{ID: "000005", Kind: "raid", Guild: "Strangers", Realm: "Testrealm", At: 5, Data: "GM1:strangers"},
-		{ID: "pr0f", Kind: "professions", Guild: "Test Guild", Realm: "Testrealm", At: 6, Data: "GM1:later kind"},
+		{ID: "g3ar", Kind: "gear", Guild: "Test Guild", Realm: "Testrealm", At: 6, Data: "GM1:later kind"},
 		{ID: "aaaaaaaa", Kind: "guild", Guild: "other guild", Realm: "Testrealm", At: 7, Data: "GM1:roster"},
 		{ID: "bbbbbbbb", Kind: "guild", Guild: "Strangers", Realm: "Testrealm", At: 8, Data: "GM1:strangers roster"},
 	}
@@ -367,6 +367,76 @@ func TestOnlyTheNewestRosterGoesUp(t *testing.T) {
 	r.pass()
 	if site.count() != 1 {
 		t.Fatalf("an older roster went up after the newest left the outbox: %s", site.ids())
+	}
+}
+
+func profs(id, data string, at int64) outbox.Entry {
+	return outbox.Entry{ID: id, Kind: outbox.KindProfessions, Guild: "Test Guild", Realm: "Testrealm", At: at, Data: data}
+}
+
+func TestProfessionsGoUpNewestPerFile(t *testing.T) {
+	site := newFakeSite(t)
+	r := newRig(t, site)
+	// Two WoW accounts: each file holds its own characters' export.
+	r.files["a.lua"] = []outbox.Entry{profs("11111111", "GM1:a old", 100), profs("22222222", "GM1:a new", 200)}
+	r.files["b.lua"] = []outbox.Entry{profs("33333333", "GM1:b", 150)}
+	r.pass()
+	r.pass()
+	want := "professions:33333333:GM1:b professions:22222222:GM1:a new"
+	if got := site.ids(); got != want {
+		t.Fatalf("got  %s\nwant %s", got, want)
+	}
+	// An unchanged export (same id, new stamp and data) is not news.
+	r.files["a.lua"] = []outbox.Entry{profs("22222222", "GM1:a new t2", 300)}
+	r.pass()
+	if site.count() != 2 {
+		t.Fatalf("an unchanged export went up again: %s", site.ids())
+	}
+	// A changed one is.
+	r.files["a.lua"] = []outbox.Entry{profs("44444444", "GM1:a changed", 400)}
+	r.pass()
+	if !strings.HasSuffix(site.ids(), "professions:44444444:GM1:a changed") || site.count() != 3 {
+		t.Fatalf("a changed export did not go up once: %s", site.ids())
+	}
+	// The newest leaves the outbox: an older one must not replace it.
+	r.files["a.lua"] = []outbox.Entry{profs("22222222", "GM1:a new", 200)}
+	r.pass()
+	if site.count() != 3 {
+		t.Fatalf("an older export went up: %s", site.ids())
+	}
+}
+
+func TestProfessionsAndRosterKeepTheirOwnRecords(t *testing.T) {
+	site := newFakeSite(t)
+	r := newRig(t, site)
+	// Same fingerprint by chance: neither kind may stand in for the other.
+	r.files["a.lua"] = []outbox.Entry{roster("abcdef01", "GM1:roster", 100), profs("abcdef01", "GM1:profs", 200)}
+	r.pass()
+	if got := site.ids(); got != "guild:abcdef01:GM1:roster professions:abcdef01:GM1:profs" {
+		t.Fatalf("got %s", got)
+	}
+}
+
+func TestProfessionsRefusedAreRetriedOnceADay(t *testing.T) {
+	site := newFakeSite(t)
+	site.set(func(int, api.UploadRequest) (int, string, http.Header) {
+		return fail(403, "AUTHORIZATION_ERROR", "Your account is not in this guild.")
+	})
+	r := newRig(t, site)
+	r.files["a.lua"] = []outbox.Entry{profs("11111111", "GM1:p", 100)}
+	rep := r.pass()
+	if len(rep.Held) != 1 || rep.Held[0].Kind != outbox.KindProfessions {
+		t.Fatalf("not held: %+v", rep.Held)
+	}
+	r.pass()
+	if site.count() != 1 {
+		t.Fatalf("retried before a day: %d", site.count())
+	}
+	site.set(nil)
+	r.advance(25 * time.Hour)
+	r.pass()
+	if site.count() != 2 {
+		t.Fatalf("not retried after a day: %d", site.count())
 	}
 }
 

@@ -1,6 +1,6 @@
 # Guildion Sync
 
-Uploads what the [Guildion addon](https://github.com/danljungstrom/Guildion-Addon) records in World of Warcraft: Forever (finished raid logs and guild rosters) to your guild's [Guildion](https://guildion.com) site, so nobody has to copy and paste export strings.
+Uploads what the [Guildion addon](https://github.com/danljungstrom/Guildion-Addon) records in World of Warcraft: Forever (finished raid logs, guild rosters and, from the addon release after 0.8, professions) to your guild's [Guildion](https://guildion.com) site, so nobody has to copy and paste export strings.
 
 WoW addons cannot use the network. The game writes an addon's data to disk on `/reload`, logout or exit; this app watches that file and uploads what is new. It sits in the tray on a desktop, with a window in the addon's own look (its colours, fonts and coin), or runs without one on a server.
 
@@ -18,12 +18,12 @@ On Linux the window has no system title bar: drag it by the banner, double-click
 
 ## Link a guild
 
-You need the addon (0.8.0 or newer) and an account on your guild's site with the right to manage raids or the roster.
+You need the addon (0.8.0 or newer) and an account on your guild's site with the right to manage raids or the roster. To send only your own characters' professions, being in the guild is enough, when the site has professions sync on.
 
 1. On the guild site open **Settings → Sync app**, press **Link a sync app** and copy the one-time code (valid ten minutes, once).
 2. Click the tray icon → **Link a guild...**. The Guildion Sync window opens on the **Guilds** tab. Enter the site address (`https://myguild.guildion.com`), the code and a name for this computer.
 
-The window shows a page the app serves itself, on `127.0.0.1` under a random address that only this window knows; the server stops ten minutes after the window was closed. From then on, each time the game saves (`/reload`, logout, exit) new raid logs and roster changes go up by themselves, with a desktop notification per raid log.
+The window shows a page the app serves itself, on `127.0.0.1` under a random address that only this window knows; the server stops ten minutes after the window was closed. From then on, each time the game saves (`/reload`, logout, exit) new raid logs, roster changes and professions go up by themselves, with a desktop notification per raid log.
 
 Entries are matched to a linked guild by in-game guild name (case does not matter). If the site also names a realm, the realm must match too; a WoW: Forever site names none. A raid recorded outside a guild, or for a guild you have not linked, is listed as "not linked" and stays in the addon.
 

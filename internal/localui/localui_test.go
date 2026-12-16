@@ -279,17 +279,33 @@ func TestStatusLine(t *testing.T) {
 	_ = context.Background
 }
 
+func TestJoinWords(t *testing.T) {
+	for _, c := range []struct {
+		in   []string
+		want string
+	}{
+		{[]string{"a"}, "a"},
+		{[]string{"a", "b"}, "a and b"},
+		{[]string{"a", "b", "c"}, "a, b and c"},
+	} {
+		if got := joinWords(c.in); got != c.want {
+			t.Errorf("joinWords(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}
+
 func TestWaitingAndHeldInWords(t *testing.T) {
 	got := waiting([]upload.Skipped{
 		{Kind: "guild", ID: "aaaaaaaa", Guild: "Mock Guild", Realm: "Testrealm"},
 		{Kind: "guild", ID: "bbbbbbbb", Guild: "Mock Guild", Realm: "Testrealm"},
 		{Kind: "raid", ID: "a1b2c3", Guild: "Mock Guild", Realm: "Testrealm"},
 		{Kind: "raid", ID: "d4e5f6", Guild: "Other", Realm: "Testrealm"},
+		{Kind: "professions", ID: "cccccccc", Guild: "Other", Realm: "Testrealm"},
 		{Kind: "raid", ID: "0a0b0c"},
 	})
 	want := []waitView{
 		{Guild: "Mock Guild", Realm: "Testrealm", What: "The roster and 1 raid log"},
-		{Guild: "Other", Realm: "Testrealm", What: "1 raid log"},
+		{Guild: "Other", Realm: "Testrealm", What: "1 raid log and professions"},
 		{Guild: "Outside a guild", What: "1 raid log"},
 	}
 	if len(got) != len(want) {
@@ -303,8 +319,10 @@ func TestWaitingAndHeldInWords(t *testing.T) {
 	h := held([]upload.Skipped{
 		{Kind: "raid", ID: "a1b2c3", Guild: "Mock Guild", Reason: "refused"},
 		{Kind: "guild", ID: "aaaaaaaa", Guild: "Mock Guild", Reason: "rejected", Message: "Roster too large"},
+		{Kind: "professions", ID: "cccccccc", Guild: "Mock Guild", Reason: "refused", Message: "Your account is not in this guild."},
 	})
-	if len(h) != 1 || len(h[0].Items) != 2 || h[0].Items[0].What != "Raid log" || !strings.Contains(h[0].Items[0].Why, "lacks the right") ||
+	if len(h) != 1 || len(h[0].Items) != 3 ||
+		h[0].Items[2] != (heldItem{What: "Professions", Why: "Your account is not in this guild."}) || h[0].Items[0].What != "Raid log" || !strings.Contains(h[0].Items[0].Why, "lacks the right") ||
 		h[0].Items[1] != (heldItem{What: "Roster", Why: "Roster too large"}) {
 		t.Errorf("held = %+v", h)
 	}

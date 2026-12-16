@@ -17,8 +17,9 @@ import (
 // Kinds the app knows how to upload. Entries of any other kind are kept in
 // the parsed list (so they can be counted) but never uploaded.
 const (
-	KindRaid  = "raid"
-	KindGuild = "guild"
+	KindRaid        = "raid"
+	KindGuild       = "guild"
+	KindProfessions = "professions"
 )
 
 // Global is the saved variable both the release and the test build write.
@@ -30,7 +31,7 @@ const MaxFileSize = 64 << 20
 
 // Entry is one finished export.
 type Entry struct {
-	ID    string // raid: 6 hex digits; guild: 8 hex roster fingerprint
+	ID    string // raid: 6 hex digits; guild, professions: 8 hex fingerprint
 	Kind  string
 	Guild string // "" for a raid recorded outside a guild
 	Realm string
@@ -39,7 +40,9 @@ type Entry struct {
 }
 
 // Known reports whether the app uploads this kind.
-func (e Entry) Known() bool { return e.Kind == KindRaid || e.Kind == KindGuild }
+func (e Entry) Known() bool {
+	return e.Kind == KindRaid || e.Kind == KindGuild || e.Kind == KindProfessions
+}
 
 // SHA is the hex SHA-256 of Data.
 func (e Entry) SHA() string {
