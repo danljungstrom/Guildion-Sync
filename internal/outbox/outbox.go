@@ -37,6 +37,24 @@ type Entry struct {
 	Realm string
 	At    int64  // Unix seconds when the addon added the entry
 	Data  string // the exact "GM1:..." string, uploaded as is
+	// Raid only. Recorder is the character who recorded it (newer addons);
+	// Via is the guildie whose addon handed it over, set only on a recording
+	// received from another addon, never on the player's own.
+	Recorder string
+	Via      string
+}
+
+// Shared reports whether this is a recording another addon handed over.
+func (e Entry) Shared() bool { return e.Via != "" }
+
+// RecordKey tells apart raids that share an id. A raid id is only unique per
+// recorder, so a shared recording is keyed by its recorder as well; the
+// player's own keep the bare id, as before.
+func (e Entry) RecordKey() string {
+	if !e.Shared() {
+		return e.ID
+	}
+	return e.ID + "|" + strings.ToLower(strings.TrimSpace(e.Recorder))
 }
 
 // Known reports whether the app uploads this kind.
@@ -84,6 +102,8 @@ func Parse(src []byte) ([]Entry, error) {
 		}
 		e.Guild, _ = t.String("guild")
 		e.Realm, _ = t.String("realm")
+		e.Recorder, _ = t.String("recorder")
+		e.Via, _ = t.String("via")
 		if at, ok := t.Number("at"); ok && !math.IsNaN(at) && math.Abs(at) < 1<<53 {
 			e.At = int64(at)
 		}

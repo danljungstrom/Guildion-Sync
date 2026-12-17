@@ -74,6 +74,7 @@ Authorization: Bearer <token>
 | `id` | raid: 6 hex digits (the recording's session id; can be reused after old sessions are pruned). guild: 8 hex digits, a fingerprint of the roster content. professions: 8 hex digits, a fingerprint of the export without its time. |
 | `kind` | `"raid"`, `"guild"` or `"professions"`. The app never sends a kind it does not know. |
 | `guild`, `realm` | in-game guild name and realm exactly as the addon wrote them (the app does not normalise case or spacing). |
+| `via` | raid only, and only on a recording another guildie's addon handed over in the game: that guildie's name. Left out for the player's own recordings. The site shows it ("passed on by") and does not trust it. |
 | `data` | the addon's export string, unchanged: `GM1:` + base64 of zlib-compressed JSON. Up to about 256 KB, so allow request bodies of 350 KB or more. |
 
 The app does not decode `data`; the server does, and it is the authority on what is inside.
@@ -96,6 +97,7 @@ Notes for the server:
 - **Uploads must be idempotent.** The same request can arrive twice: from two computers that share the WoW folder (Syncthing, a second PC), after a lost answer, or after the app's state file was deleted. Answer `duplicate` (or `accepted`), not an error.
 - **The same raid `id` arrives again with different `data`** when a closed raid is edited (a loot award undone). That is an update, not a conflict. If the data goes back to an earlier version, the app sends that version again.
 - **A raid `id` is only unique per recorder** and can be reused after about two weeks. Identify a raid by more than `id` (the payload has the start time and the recorder).
+- **Shared recordings:** newer addons pass raid recordings between guildies in the game. One the player received carries `via` in the outbox, and the app sends it like the player's own, with `via` set. The app keeps it apart by recorder, so the player's own raid and guildies' raids that share an `id` never stand in for each other. The same recording handed over by two guildies goes up once. Whether a member's app may upload raid logs at all is the site's choice (`403` otherwise).
 - **Rosters:** the app sends a guild's newest roster when its `id` differs from the last one this site accepted from this computer. It skips older roster entries the addon still holds. The same roster `id` can come back later (a member leaves and rejoins) and is then sent again; the payload's `takenAt` tells which is newer.
 - **Professions:** as rosters, but per SavedVariables file: each WoW account's file holds its own characters, so the app sends the newest professions export of each guild from each file when its `id` differs from the last one this site accepted from that file. The site applies it per character (the sender's own claimed characters' skills; with `roster.edit` every character's recipes) and answers `duplicate` for the entry the token sent last.
 - Order: within one guild the app sends oldest first (by the addon's `at` stamp), one request at a time.
