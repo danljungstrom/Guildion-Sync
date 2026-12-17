@@ -80,6 +80,30 @@ GuildionOther = { ["outbox"] = { { ["id"] = "x", ["kind"] = "raid", ["data"] = "
 	}
 }
 
+func TestParseSharedRaid(t *testing.T) {
+	src := `GuildionDB = {
+	["outbox"] = {
+		{ ["id"] = "a1b2c3", ["kind"] = "raid", ["guild"] = "G", ["realm"] = "R", ["at"] = 1, ["recorder"] = "Brisa", ["data"] = "GM1:a" },
+		{ ["id"] = "a1b2c3", ["kind"] = "raid", ["guild"] = "G", ["realm"] = "R", ["at"] = 2, ["recorder"] = " Aldrin ", ["via"] = "Thandor", ["stop"] = 5, ["data"] = "GM1:b" },
+	},
+}
+`
+	entries, err := Parse([]byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 2 {
+		t.Fatalf("entries = %+v", entries)
+	}
+	own, got := entries[0], entries[1]
+	if own.Shared() || own.Recorder != "Brisa" || own.RecordKey() != "a1b2c3" {
+		t.Errorf("own entry = %+v key %q", own, own.RecordKey())
+	}
+	if !got.Shared() || got.Via != "Thandor" || got.RecordKey() != "a1b2c3|aldrin" {
+		t.Errorf("shared entry = %+v key %q", got, got.RecordKey())
+	}
+}
+
 func TestNoOutbox(t *testing.T) {
 	for name, src := range map[string]string{
 		"old addon":      "GuildionDB = {\n\t[\"version\"] = 1,\n}\n",

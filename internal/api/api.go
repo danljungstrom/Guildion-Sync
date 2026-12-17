@@ -76,6 +76,7 @@ type UploadRequest struct {
 	Guild string `json:"guild"`
 	Realm string `json:"realm"`
 	Data  string `json:"data"`
+	Via   string `json:"via,omitempty"` // raid: the guildie whose addon handed it over
 }
 
 // Error is a response the server (or something in front of it) refused with.

@@ -306,6 +306,95 @@ func TestRaidDedupe(t *testing.T) {
 	}
 }
 
+func shared(id, data, recorder, via string, at int64) outbox.Entry {
+	e := raid(id, data, at)
+	e.Recorder, e.Via = recorder, via
+	return e
+}
+
+func (f *fakeSite) vias() string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []string
+	for _, r := range f.requests {
+		out = append(out, r.ID+"="+r.Via)
+	}
+	return strings.Join(out, " ")
+}
+
+func TestSharedRaidSendsVia(t *testing.T) {
+	site := newFakeSite(t)
+	r := newRig(t, site)
+	own := raid("a1b2c3", "GM1:mine", 10)
+	own.Recorder = "Brisa"
+	r.files["f.lua"] = []outbox.Entry{own, shared("d4e5f6", "GM1:theirs", "Aldrin", "Thandor", 11)}
+	r.pass()
+	if got := site.vias(); got != "a1b2c3= d4e5f6=Thandor" {
+		t.Fatalf("vias = %s", got)
+	}
+}
+
+func TestSharedRaidIsKeyedByRecorder(t *testing.T) {
+	site := newFakeSite(t)
+	r := newRig(t, site)
+	// Raid ids are unique per recorder only: the player's own raid and two
+	// guildies' raids may all carry the same id.
+	r.files["f.lua"] = []outbox.Entry{
+		raid("a1b2c3", "GM1:mine", 10),
+		shared("a1b2c3", "GM1:aldrin", "Aldrin", "Thandor", 11),
+		shared("a1b2c3", "GM1:pip", "Pip", "Pip", 12),
+	}
+	r.pass()
+	r.pass()
+	if site.count() != 3 {
+		t.Fatalf("raids sharing an id: %s", site.ids())
+	}
+	// The same recording handed over by another guildie is not news.
+	r.files["f.lua"] = append(r.files["f.lua"], shared("a1b2c3", "GM1:aldrin", "aldrin", "Pip", 13))
+	if r.pass(); site.count() != 3 {
+		t.Fatalf("same recording via another guildie went up again: %s", site.ids())
+	}
+	// Each keeps its own versions: Aldrin's edit goes up, nobody else's does.
+	r.files["f.lua"] = []outbox.Entry{
+		raid("a1b2c3", "GM1:mine", 10),
+		shared("a1b2c3", "GM1:aldrin v2", "Aldrin", "Thandor", 20),
+		shared("a1b2c3", "GM1:pip", "Pip", "Pip", 12),
+	}
+	if r.pass(); site.count() != 4 {
+		t.Fatalf("after Aldrin's edit: %s", site.ids())
+	}
+}
+
+func TestSharedRaidRefusedIsHeldApart(t *testing.T) {
+	site := newFakeSite(t)
+	r := newRig(t, site)
+	// A member without raids.manage: the site refuses every raid log.
+	site.set(func(n int, req api.UploadRequest) (int, string, http.Header) {
+		if req.Via != "" {
+			return fail(403, "forbidden", "no")
+		}
+		return ok("accepted")
+	})
+	r.files["f.lua"] = []outbox.Entry{
+		raid("a1b2c3", "GM1:mine", 10),
+		shared("a1b2c3", "GM1:aldrin", "Aldrin", "Thandor", 11),
+	}
+	r.pass()
+	if got := site.vias(); got != "a1b2c3= a1b2c3=Thandor" {
+		t.Fatalf("first pass: %s", got)
+	}
+	// The refusal holds the shared one only; the own raid stays done.
+	r.pass()
+	if site.count() != 2 {
+		t.Fatalf("held shared raid retried at once: %s", site.vias())
+	}
+	r.clock = r.clock.Add(25 * time.Hour)
+	r.pass()
+	if got := site.vias(); got != "a1b2c3= a1b2c3=Thandor a1b2c3=Thandor" {
+		t.Fatalf("after a day: %s", got)
+	}
+}
+
 func TestTwoFilesWithDifferentVersionsDoNotPingPong(t *testing.T) {
 	site := newFakeSite(t)
 	r := newRig(t, site)

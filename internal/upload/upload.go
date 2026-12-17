@@ -238,7 +238,7 @@ func (e *Engine) Process(ctx context.Context, in Input) Report {
 				continue
 			}
 			gk := siteGuildKey(in.Guilds[gi], en)
-			hk := heldKey(en.Kind, gk, en.ID)
+			hk := heldKey(en.Kind, gk, en.RecordKey())
 			switch en.Kind {
 			case outbox.KindGuild:
 				// The addon keeps the newest last, so a tie goes to the later entry.
@@ -252,7 +252,7 @@ func (e *Engine) Process(ctx context.Context, in Input) Report {
 				}
 			case outbox.KindRaid:
 				sha := en.SHA()
-				key := gk + "|" + en.ID
+				key := gk + "|" + en.RecordKey()
 				rec := st.Raids[key]
 				need := rec == nil || !rec.Has(sha)
 				if !need && sha != rec.Last {
@@ -413,7 +413,7 @@ func (e *Engine) send(ctx context.Context, st *store.State, now time.Time, g con
 	hk := a.held
 
 	status, err := e.Client.Upload(ctx, g.SiteURL, token, api.UploadRequest{
-		ID: en.ID, Kind: en.Kind, Guild: en.Guild, Realm: en.Realm, Data: en.Data,
+		ID: en.ID, Kind: en.Kind, Guild: en.Guild, Realm: en.Realm, Data: en.Data, Via: en.Via,
 	})
 	if err == nil {
 		switch en.Kind {
