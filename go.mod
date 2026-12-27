@@ -5,7 +5,6 @@ go 1.27.0
 require (
 	fyne.io/systray v1.12.2
 	git.sr.ht/~jackmordaunt/go-toast v1.1.2
-	git.sr.ht/~jackmordaunt/go-toast/v2 v2.0.3
 	github.com/ebitengine/purego v0.11.3
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/godbus/dbus/v5 v5.2.4
