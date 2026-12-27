@@ -1,6 +1,8 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["github>danljungstrom/renovate-config"],
+  "description": "The rules of the shared danljungstrom/renovate-config that apply here, written out: that repository is private, and Renovate does not let a public one read it",
+  "extends": ["config:recommended", "group:allNonMajor", "schedule:weekly"],
+  "timezone": "Europe/Stockholm",
   "packageRules": [
     {
       "description": "A Go major has a new import path, so it is a code change. A bump alone adds the new module beside the old one and is offered again after every merge. Approve on the Dependency Dashboard when ready to move the code",
