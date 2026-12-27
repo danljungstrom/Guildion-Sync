@@ -1,6 +1,12 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": [
-    "config:recommended"
+  "extends": ["github>danljungstrom/renovate-config"],
+  "packageRules": [
+    {
+      "description": "A Go major has a new import path, so it is a code change. A bump alone adds the new module beside the old one and is offered again after every merge. Approve on the Dependency Dashboard when ready to move the code",
+      "matchManagers": ["gomod"],
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true
+    }
   ]
 }
