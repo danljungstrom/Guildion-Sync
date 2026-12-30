@@ -17,6 +17,7 @@ import (
 
 	"github.com/danljungstrom/Guildion-Sync/internal/api"
 	"github.com/danljungstrom/Guildion-Sync/internal/app"
+	"github.com/danljungstrom/Guildion-Sync/internal/config"
 	"github.com/danljungstrom/Guildion-Sync/internal/upload"
 )
 
@@ -186,6 +187,7 @@ func TestAssetsAndScriptPolicy(t *testing.T) {
 		"assets/app.css":                         "text/css",
 		"assets/app.js":                          "javascript",
 		"assets/coin.png":                        "image/png",
+		"assets/banner.jpg":                      "image/jpeg",
 		"assets/fonts/Marcellus-Regular.ttf":     "font/ttf",
 		"assets/fonts/CinzelDecorative-Bold.ttf": "font/ttf",
 	} {
@@ -228,9 +230,9 @@ func TestSwitchesAndOpenSite(t *testing.T) {
 	if !c.Paused || !c.NoNotifications || !c.NoUpdateCheck {
 		t.Fatalf("switches not saved: %+v", c)
 	}
-	// The banner's state line puts "WoW not found" ahead of "Paused" (this
-	// test has no install), so the pause shows in the button and the switch.
-	pausedSwitch := regexp.MustCompile(`class="switch on"></span>\s*<span class="words"><span class="label">Pause uploads<`)
+	// The state line puts "WoW not found" ahead of "Paused" (this test has no
+	// install), so the pause shows in the button and the switch.
+	pausedSwitch := regexp.MustCompile(`aria-checked="true"><span class="label">Pause uploads<`)
 	if !strings.Contains(body, "Resume uploads") || !pausedSwitch.MatchString(body) {
 		t.Error("the page should show it is paused")
 	}
@@ -241,6 +243,62 @@ func TestSwitchesAndOpenSite(t *testing.T) {
 	_, body = post(t, base+"open", url.Values{"site": {"https://evil.example"}}, nil)
 	if len(opened) != 0 || !strings.Contains(body, "not linked") {
 		t.Errorf("an address that is no linked guild was opened: %v", opened)
+	}
+}
+
+// Every switch shows the position the setting is in and sends the other one,
+// also for the settings config.json stores as "no...".
+func TestSwitchPositions(t *testing.T) {
+	stored := config.Config{Paused: true, NoNotifications: true, NoUpdateCheck: true, IncludeDev: true}
+	for _, c := range []struct {
+		cfg                         config.Config
+		pause, notify, updates, dev bool
+	}{
+		{config.Config{}, false, true, true, false},
+		{stored, true, false, false, true},
+	} {
+		s := switches(c.cfg)
+		if s.Pause.On != c.pause || s.Notify.On != c.notify || s.Updates.On != c.updates || s.Dev.On != c.dev {
+			t.Errorf("switches(%+v) = %+v", c.cfg, s)
+		}
+	}
+	u, _ := newUI(t)
+	base, _ := u.URL("")
+	_, body := get(t, base, nil)
+	for action, on := range map[string]string{"pause": "1", "notify": "0", "updates": "0", "dev": "1"} {
+		if !regexp.MustCompile(`action="` + action + `">\s*<input type="hidden" name="on" value="` + on + `">\s*<button class="switchrow"`).MatchString(body) {
+			t.Errorf("%s: pressing the switch should send on=%s", action, on)
+		}
+	}
+}
+
+func TestInInstall(t *testing.T) {
+	forever := filepath.Join("wow", "_forever_")
+	in := filepath.Join(forever, "WTF", "Guildion.lua")
+	if got, want := inInstall(in, []string{"other", forever}), filepath.Join("WTF", "Guildion.lua"); got != want {
+		t.Errorf("inside: got %q, want %q", got, want)
+	}
+	if got := inInstall(in, []string{"other"}); got != in {
+		t.Errorf("outside: got %q, want the whole path", got)
+	}
+}
+
+func TestMark(t *testing.T) {
+	snap := app.Snapshot{}
+	if got := mark(snap); got != (markView{"No game", "bad"}) {
+		t.Errorf("no install: %+v", got)
+	}
+	snap.Installs = []string{"/wow/_forever_"}
+	if got := mark(snap); got != (markView{"No guild", "idle"}) {
+		t.Errorf("no guild: %+v", got)
+	}
+	snap.Config.Guilds = []config.Guild{{Name: "Test Guild"}}
+	if got := mark(snap); got != (markView{"Watching", ""}) {
+		t.Errorf("all well: %+v", got)
+	}
+	snap.Config.Paused = true
+	if got := mark(snap); got != (markView{"Paused", "warn"}) {
+		t.Errorf("paused: %+v", got)
 	}
 }
 
