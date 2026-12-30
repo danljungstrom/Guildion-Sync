@@ -188,7 +188,7 @@ func TestAssetsAndScriptPolicy(t *testing.T) {
 		"assets/app.js":                          "javascript",
 		"assets/coin.png":                        "image/png",
 		"assets/banner.jpg":                      "image/jpeg",
-		"assets/fonts/Marcellus-Regular.ttf":     "font/ttf",
+		"assets/fonts/GuildionText-Regular.ttf":  "font/ttf",
 		"assets/fonts/CinzelDecorative-Bold.ttf": "font/ttf",
 	} {
 		resp, err := http.Get(base + path)
