@@ -3,9 +3,14 @@ coin.png (and packaging/guildion-sync.png): the Guildion addon's coin, drawn aro
 licensed under CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/). Recoloured and set
 on a dark coin for Guildion.
 
+Icons in internal/localui/page.html, from game-icons.net, CC BY 3.0, unchanged but for their colour:
+"Tower flag" and "Archive register" by Delapouite, "Cog" by Lorc.
+
+internal/localui/assets/banner.jpg: the Guildion addon's banner, cropped and darkened from a photo by
+Dane Amacher (pexels.com, photo 21706244, Pexels licence).
+
 Fonts in internal/localui/assets/fonts/, the Guildion addon's own (from its media/fonts),
 SIL Open Font License 1.1, each licence next to its font (OFL-*.txt):
   Cinzel Decorative Bold, Copyright (c) 2012 Natanael Gama, with Reserved Font Name 'Cinzel'.
-  Cinzel Regular, Copyright 2020 The Cinzel Project Authors (https://github.com/NDISCOVER/Cinzel).
   Marcellus Regular, Copyright (c) 2012 Brian J. Bonislawsky DBA Astigmatic (AOETI),
   with Reserved Font Name "Marcellus".

@@ -12,7 +12,7 @@ WoW addons cannot use the network. The game writes an addon's data to disk on `/
 
 **Windows**: unpack the zip and run `guildion-sync.exe`. The build is not signed yet, so SmartScreen will ask once. The window uses WebView2, which is part of Windows 10 and 11. To start it at login, put a shortcut in `shell:startup`.
 
-On Linux the window has no system title bar: drag it by the banner, double-click the banner to maximise, **–** sends it to the tray and **×** (or Ctrl+W) closes it; the app keeps running in the tray either way. It sizes itself to show the tallest tab without scrolling when the screen has room. Starting the app while it already runs (from the menu, or the exe again) opens the running one's window. `guildion-sync --open` starts it with the window showing; plain `guildion-sync` starts in the tray.
+On Linux the window has no system title bar and rounded corners like the addon's (square when maximized or tiled, or where the desktop cannot show transparent windows): drag it by the banner, double-click the banner to maximise, **–** sends it to the tray and **×** (or Ctrl+W) closes it; the app keeps running in the tray either way. It sizes itself to show the tallest page without scrolling when the screen has room. Starting the app while it already runs (from the menu, or the exe again) opens the running one's window. `guildion-sync --open` starts it with the window showing; plain `guildion-sync` starts in the tray.
 
 **From source**: Go 1.27 or newer, then `go build ./cmd/guildion-sync`. No C compiler needed. The Linux build uses the system C library at run time (glibc; it loads GTK and WebKitGTK from it when the window opens), so it does not run on musl systems such as Alpine.
 
@@ -21,7 +21,7 @@ On Linux the window has no system title bar: drag it by the banner, double-click
 You need the addon (0.8.0 or newer) and an account on your guild's site with the right to manage raids or the roster. To send only your own characters' professions, being in the guild is enough, when the site has professions sync on.
 
 1. On the guild site open **Settings → Sync app**, press **Link a sync app** and copy the one-time code (valid ten minutes, once).
-2. Click the tray icon → **Link a guild...**. The Guildion Sync window opens on the **Guilds** tab. Enter the site address (`https://myguild.guildion.com`), the code and a name for this computer.
+2. Click the tray icon → **Link a guild...**. The Guildion Sync window opens on the **Guilds** page. Enter the site address (`https://myguild.guildion.com`), the code and a name for this computer.
 
 The window shows a page the app serves itself, on `127.0.0.1` under a random address that only this window knows; the server stops ten minutes after the window was closed. From then on, each time the game saves (`/reload`, logout, exit) new raid logs, roster changes and professions go up by themselves, with a desktop notification per raid log.
 
@@ -37,7 +37,7 @@ Entries are matched to a linked guild by in-game guild name (case does not matte
 | `<Guild>: 1 rejected` | the site would not take the entry (wrong guild, unreadable); details in the window |
 | `<Guild>: Link again` | the site no longer accepts this computer's token; link again with a new code |
 | Open Guildion Sync | the window (also: click the icon) |
-| Settings... | the window's settings tab |
+| Settings... | the window's settings page |
 | Pause uploads | keep watching, send nothing |
 | Update available | a newer release exists (checked once a day; the app never updates itself) |
 
@@ -66,7 +66,7 @@ It searches for a `_forever_` folder (Battle.net's folder for WoW: Forever insid
 
 - **Linux**: Steam Proton prefixes (`~/.local/share/Steam/steamapps/compatdata/*/pfx`, Flatpak and Snap Steam, extra Steam libraries), Lutris and other prefixes under `~/Games` (up to four folders deep), `~/.wine`, Bottles, PlayOnLinux. Inside a prefix: `drive_c/Program Files (x86)/World of Warcraft`, `Program Files`, `World of Warcraft`, `Games/World of Warcraft`.
 - **Windows**: the path Battle.net wrote to the registry, then `Program Files (x86)\World of Warcraft`, `Program Files\World of Warcraft`, `World of Warcraft` and `Games\World of Warcraft` on every drive.
-- The automatic search does not enter network or FUSE mounts (cloud drives, NFS, sshfs) and does not follow a Wine prefix's drive links. If your game is somewhere else, add it in the window's **Game folder** tab, or in `wowDirs` in the config file. Any folder inside the install works.
+- The automatic search does not enter network or FUSE mounts (cloud drives, NFS, sshfs) and does not follow a Wine prefix's drive links. If your game is somewhere else, add it in the window's **Game folder** page, or in `wowDirs` in the config file. Any folder inside the install works.
 
 It only reads. It never writes into the WoW folder.
 
@@ -121,8 +121,8 @@ go run ./cmd/guildion-sync --headless --config-dir /tmp/gs
 
 Layout: `internal/savedvars` (reader for the Lua the game writes; no Lua VM), `outbox` (the addon's list of exports), `wowpath` (finding the game), `watch` (notifications + poll + settle), `upload` (what is new, retries), `store` (state.json), `secrets` (tokens), `api` (the two HTTP calls), `app` (the loop), `tray`, `localui` (the page: Go template, CSS and script in the addon's look), `window` (the page in a window: WebKitGTK loaded at run time with purego on Linux, WebView2 on Windows; no cgo either way), `activate` (a second start shows the running one's window), `brand` (the coin), `notify`, `update`.
 
-The window's colours are the addon's theme tokens (`ui/theme.lua` in the addon) and its fonts are the addon's own; change them there first and follow here.
+The window follows the addon's side rail look: its colours are the addon's theme tokens (`ui/theme.lua` in the addon), its sizes are the addon's UI units x 1.15, and its fonts, banner art and rail icons are the addon's own. Change them there first and follow here.
 
 ## Licence
 
-MIT. See [LICENSE](LICENSE). The icon is the Guildion addon's coin, drawn around "Spartan helmet" by Delapouite (game-icons.net, CC BY 3.0); the fonts are the addon's Cinzel, Cinzel Decorative and Marcellus (SIL Open Font License 1.1); see [internal/brand/CREDITS.txt](internal/brand/CREDITS.txt).
+MIT. See [LICENSE](LICENSE). The icon is the Guildion addon's coin, drawn around "Spartan helmet" by Delapouite (game-icons.net, CC BY 3.0); the page icons are by Lorc and Delapouite (game-icons.net, CC BY 3.0); the banner is a photo by Dane Amacher (Pexels licence); the fonts are the addon's Cinzel Decorative and Marcellus (SIL Open Font License 1.1); see [internal/brand/CREDITS.txt](internal/brand/CREDITS.txt).

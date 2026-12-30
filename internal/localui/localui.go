@@ -27,6 +27,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -206,7 +207,10 @@ type view struct {
 	Version   string
 	Snapshot  app.Snapshot
 	Guilds    []guildView
-	State     string // the banner's one line, as the tray's first item
+	Files     []fileView
+	State     string // the Guilds page's facts line, as the tray's first item
+	Mark      markView
+	Switches  switchesView
 	TokensIn  string
 	PathHint  string
 	Label     string
@@ -220,6 +224,26 @@ type view struct {
 	Waiting   []waitView // what the addon holds for guilds not linked here, per guild
 	Held      []heldView // what a guild site did not accept, per guild
 }
+
+type fileView struct {
+	app.FileInfo
+	Short string // Path from the install on, which the page lists above the files
+}
+
+// markView is the rail's short state beside the version.
+type markView struct {
+	Text string
+	Dot  string // as guildView.Dot
+}
+
+// switchView is one row on the Settings page. Pressing it sends the
+// other position.
+type switchView struct {
+	Action, Label, Desc string
+	On                  bool
+}
+
+type switchesView struct{ Pause, Notify, Updates, Dev switchView }
 
 type waitView struct {
 	Guild, Realm string
@@ -235,6 +259,7 @@ type heldItem struct{ What, Why string }
 
 type guildView struct {
 	Name, Realm, SiteURL, Status string
+	Host                         string // SiteURL without "https://"; any other scheme stays visible
 	Dot                          string // "" all well, "warn" waiting, "bad" needs the user, "idle" nothing yet
 }
 
@@ -312,6 +337,8 @@ func (u *UI) handle(w http.ResponseWriter, r *http.Request, action string) {
 	}
 	v.Snapshot = u.Backend.Snapshot()
 	v.State = State(v.Snapshot)
+	v.Mark = mark(v.Snapshot)
+	v.Switches = switches(v.Snapshot.Config)
 	v.TokensIn = "system keychain"
 	if v.Snapshot.TokensIn == "file" {
 		v.TokensIn = "tokens.json file in the settings folder, readable only by you"
@@ -321,7 +348,7 @@ func (u *UI) handle(w http.ResponseWriter, r *http.Request, action string) {
 		v.PathHint = `C:\Program Files (x86)\World of Warcraft`
 	}
 	for _, g := range v.Snapshot.Config.Guilds {
-		gv := guildView{Name: g.Name, Realm: g.Realm, SiteURL: g.SiteURL, Status: "nothing uploaded yet", Dot: "idle"}
+		gv := guildView{Name: g.Name, Realm: g.Realm, SiteURL: g.SiteURL, Host: strings.TrimPrefix(g.SiteURL, "https://"), Status: "nothing uploaded yet", Dot: "idle"}
 		for _, s := range v.Snapshot.Report.Guilds {
 			if s.Guild.SiteURL == g.SiteURL {
 				gv.Status = StatusLine(s, v.Snapshot.Report.Paused, time.Now())
@@ -329,6 +356,9 @@ func (u *UI) handle(w http.ResponseWriter, r *http.Request, action string) {
 			}
 		}
 		v.Guilds = append(v.Guilds, gv)
+	}
+	for _, f := range v.Snapshot.Files {
+		v.Files = append(v.Files, fileView{FileInfo: f, Short: inInstall(f.Path, v.Snapshot.Installs)})
 	}
 	v.Waiting = waiting(v.Snapshot.Report.NotLinked)
 	v.Held = held(v.Snapshot.Report.Held)
@@ -440,6 +470,41 @@ func State(snap app.Snapshot) string {
 		return "Paused"
 	default:
 		return "Watching " + plural(len(snap.Files), "addon file", "addon files")
+	}
+}
+
+// inInstall cuts the install's folder off a path inside it.
+func inInstall(path string, installs []string) string {
+	for _, dir := range installs {
+		if rel, err := filepath.Rel(dir, path); err == nil && filepath.IsLocal(rel) {
+			return rel
+		}
+	}
+	return path
+}
+
+// mark is State in a word or two, for the rail.
+func mark(snap app.Snapshot) markView {
+	switch {
+	case len(snap.Installs) == 0:
+		return markView{"No game", "bad"}
+	case len(snap.Config.Guilds) == 0:
+		return markView{"No guild", "idle"}
+	case snap.Config.Paused:
+		return markView{"Paused", "warn"}
+	}
+	return markView{"Watching", ""}
+}
+
+func switches(c config.Config) switchesView {
+	row := func(action, label, desc string, on bool) switchView {
+		return switchView{Action: action, Label: label, Desc: desc, On: on}
+	}
+	return switchesView{
+		Pause:   row("pause", "Pause uploads", "Keeps watching the addon, sends nothing until resumed.", c.Paused),
+		Notify:  row("notify", "Notify per raid log", "A desktop notification when the site has taken a raid log.", !c.NoNotifications),
+		Updates: row("updates", "Look for new versions", "Once a day, on GitHub. The app never updates itself.", !c.NoUpdateCheck),
+		Dev:     row("dev", "Read the addon's dev build", "Also reads GuildionDev.lua, for testing the addon.", c.IncludeDev),
 	}
 }
 

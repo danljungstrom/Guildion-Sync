@@ -73,6 +73,10 @@ type gtkAPI struct {
 	registerMessage       func(m uintptr, name string) bool
 	jsResultValue         func(result uintptr) uintptr
 	jscToInt32            func(value uintptr) int32
+	webViewRunScript      func(v uintptr, script string, cancellable, done, data uintptr)
+	gtkWidgetStyle        func(w uintptr) uintptr
+	gtkStyleHasClass      func(ctx uintptr, class string) bool
+	gdkWindowGetState     func(w uintptr) int32
 	gtkWidgetHide         func(w uintptr)
 	gtkWindowResize       func(w uintptr, width, height int32)
 	gtkWindowGetSize      func(w uintptr, width, height *int32)
@@ -85,16 +89,31 @@ type gtkAPI struct {
 type gdkRect struct{ X, Y, W, H int32 }
 
 // The page's window controls: window.webkit.messageHandlers.<name>.
-// gsSize carries the height in CSS pixels that shows the page unscrolled.
-var messages = []string{"gsDrag", "gsMin", "gsMax", "gsClose", "gsSize"}
+// gsSize carries the height in CSS pixels that shows the page unscrolled;
+// gsReady asks for the window's shape once the page has loaded.
+var messages = []string{"gsDrag", "gsMin", "gsMax", "gsClose", "gsSize", "gsReady"}
 
-// frameCSS: no theme border or rounded corners round the page, which draws
-// its own 1 px gold edge; only a shadow outside it.
+// GdkWindowState bits of a window with an edge against the screen's:
+// maximized, fullscreen, tiled, and tiled at the top, right, bottom or left.
+const squareStates = 1<<2 | 1<<4 | 1<<8 | 1<<9 | 1<<11 | 1<<13 | 1<<15
+
+// frameCSS: no theme border round the page, which draws its own 1 px gold
+// edge; a shadow outside it, and the addon window's rounded corners. The
+// radius is --windowRadius in localui's app.css. The web view is transparent
+// and the window paints the background, so the corners are clear and nothing
+// flashes before the page has loaded. Where nothing can be transparent GTK
+// gives the window the class solid-csd instead of csd, and it stays square.
+// The %s is the background. Themes give the empty title bar a height (Adwaita
+// 46 px), a clear strip above the page: it is taken away.
 const frameCSS = `
-window.csd, window.csd decoration { border-radius: 0; }
+window > .titlebar { min-height: 0; padding: 0; margin: 0; border: none; background: none; box-shadow: none; }
+window.csd { background: %s; }
+window.csd, window.csd decoration { border-radius: 11.5px; }
 window.csd decoration { border: none; box-shadow: 0 3px 12px 1px rgba(0, 0, 0, .6); margin: 8px; }
 window.csd:backdrop decoration { box-shadow: 0 2px 8px 1px rgba(0, 0, 0, .45); }
 window.maximized decoration, window.fullscreen decoration, window.tiled decoration { box-shadow: none; margin: 0; }
+window.maximized, window.fullscreen, window.tiled, window.tiled-top, window.tiled-right, window.tiled-bottom, window.tiled-left,
+window.maximized decoration, window.fullscreen decoration, window.tiled decoration, window.tiled-top decoration, window.tiled-right decoration, window.tiled-bottom decoration, window.tiled-left decoration { border-radius: 0; }
 `
 
 type impl struct{}
@@ -112,7 +131,7 @@ var gui struct {
 	pending string // the address the next idle call loads
 	opts    *Options
 
-	idleCB, destroyCB, menuCB, msgCB uintptr
+	idleCB, destroyCB, menuCB, msgCB, stateCB uintptr
 }
 
 func open(names []string) (uintptr, error) {
@@ -184,6 +203,10 @@ func load() error {
 	reg("webkit", &a.registerMessage, "webkit_user_content_manager_register_script_message_handler")
 	reg("webkit", &a.jsResultValue, "webkit_javascript_result_get_js_value")
 	reg("jsc", &a.jscToInt32, "jsc_value_to_int32")
+	reg("webkit", &a.webViewRunScript, "webkit_web_view_run_javascript")
+	reg("gtk", &a.gtkWidgetStyle, "gtk_widget_get_style_context")
+	reg("gtk", &a.gtkStyleHasClass, "gtk_style_context_has_class")
+	reg("gtk", &a.gdkWindowGetState, "gdk_window_get_state")
 	reg("gtk", &a.gtkWidgetHide, "gtk_widget_hide")
 	reg("gtk", &a.gtkWindowResize, "gtk_window_resize")
 	reg("gtk", &a.gtkWindowGetSize, "gtk_window_get_size")
@@ -204,6 +227,7 @@ func load() error {
 		return 1
 	})
 	gui.msgCB = purego.NewCallback(func(_, result, which uintptr) uintptr { onMessage(which, result); return 0 })
+	gui.stateCB = purego.NewCallback(func(_, _, _ uintptr) uintptr { shapePage(); return 0 })
 	return nil
 }
 
@@ -247,7 +271,29 @@ func onMessage(which, result uintptr) {
 			return
 		}
 		fitHeight(w, a.jscToInt32(v))
+	case "gsReady":
+		shapePage()
 	}
+}
+
+// transparent reports whether GTK draws the window with see-through edges:
+// not without a compositor, or under a window manager that cannot take them.
+func transparent(w uintptr) bool {
+	return gui.api.gtkStyleHasClass(gui.api.gtkWidgetStyle(w), "csd")
+}
+
+// shapePage tells the page whether its corners are round: not when the
+// window is maximized or tiled, or cannot be transparent.
+func shapePage() {
+	a := &gui.api
+	if gui.window == 0 || gui.view == 0 {
+		return
+	}
+	round := transparent(gui.window)
+	if gw := a.gtkWidgetGetWindow(gui.window); gw != 0 && a.gdkWindowGetState(gw)&squareStates != 0 {
+		round = false
+	}
+	a.webViewRunScript(gui.view, fmt.Sprintf(`document.documentElement.classList.toggle("round", %t)`, round), 0, 0, 0)
 }
 
 // fitHeight makes the window as tall as the page asks, within the work
@@ -287,7 +333,7 @@ func fitHeight(w uintptr, want int32) {
 
 // loop is the GTK thread: it initialises GTK and runs its main loop for the
 // rest of the process. Windows come and go on it.
-func loop(appID string) {
+func loop(appID string, background [3]uint8) {
 	runtime.LockOSThread()
 	a := &gui.api
 	if appID != "" {
@@ -301,7 +347,8 @@ func loop(appID string) {
 		a.gObjectSetBool(s, "gtk-application-prefer-dark-theme", true, 0)
 	}
 	if screen := a.gdkScreenDefault(); screen != 0 {
-		if p := a.gtkCSSProviderNew(); p != 0 && a.gtkCSSProviderLoad(p, frameCSS, -1, 0) {
+		css := fmt.Sprintf(frameCSS, fmt.Sprintf("rgb(%d, %d, %d)", background[0], background[1], background[2]))
+		if p := a.gtkCSSProviderNew(); p != 0 && a.gtkCSSProviderLoad(p, css, -1, 0) {
 			a.gtkAddProviderScreen(screen, p, 600) // GTK_STYLE_PROVIDER_PRIORITY_APPLICATION
 		}
 	}
@@ -332,6 +379,9 @@ func onIdle() {
 		}
 		v := a.webViewNew()
 		bg := gdkRGBA{float64(o.Background[0]) / 255, float64(o.Background[1]) / 255, float64(o.Background[2]) / 255, 1}
+		if transparent(w) {
+			bg.A = 0 // the window's own background shows through (frameCSS)
+		}
 		a.webViewSetBackground(v, &bg)
 		if ctx := a.webViewGetContext(v); ctx != 0 {
 			a.contextSetCacheModel(ctx, 0) // WEBKIT_CACHE_MODEL_DOCUMENT_VIEWER: no disk cache
@@ -345,6 +395,7 @@ func onIdle() {
 			}
 		}
 		a.gSignalConnect(w, "destroy", gui.destroyCB, 0, 0, 0)
+		a.gSignalConnect(w, "window-state-event", gui.stateCB, 0, 0, 0)
 		a.gtkContainerAdd(w, v)
 		gui.window, gui.view = w, v
 		a.webViewLoadURI(v, url)
@@ -387,7 +438,7 @@ func (impl) show(o *Options, url string) error {
 			return
 		}
 		gui.started = make(chan error, 1)
-		go loop(o.AppID)
+		go loop(o.AppID, o.Background)
 		gui.loadErr = <-gui.started
 	})
 	if gui.loadErr != nil {

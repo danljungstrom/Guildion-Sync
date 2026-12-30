@@ -259,8 +259,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	ui := &localui.UI{Backend: a, Version: version, Log: log, OpenExternal: localui.OpenBrowser}
 	defer ui.Close()
 	win := window.New(window.Options{
-		Title: "Guildion Sync", Width: 760, Height: 720, AppID: "guildion-sync",
-		Icon: brand.CoinPNG, Background: [3]uint8{0x11, 0x0f, 0x0c}, // the addon's window body
+		Title: "Guildion Sync", Width: 960, Height: 640, AppID: "guildion-sync",
+		Icon: brand.CoinPNG, Background: [3]uint8{0x13, 0x12, 0x11}, // the addon's window body
 		DataDir: filepath.Join(dir, "webview"),
 	})
 	show := func(section string) {

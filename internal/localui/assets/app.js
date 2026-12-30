@@ -1,4 +1,4 @@
-// Guildion Sync page: tabs, forms without a page reload, and live status.
+// Guildion Sync page: the rail, forms without a page reload, and live status.
 // The page also works without this file (plain form posts, all panels shown).
 "use strict";
 (function () {
@@ -22,8 +22,9 @@
   }
 
   function showTab(name) {
-    document.querySelectorAll(".tab[data-tab]").forEach(function (t) {
-      t.setAttribute("aria-selected", t.dataset.tab === name ? "true" : "false");
+    document.querySelectorAll(".nav[data-tab]").forEach(function (t) {
+      if (t.dataset.tab === name) t.setAttribute("aria-current", "page");
+      else t.removeAttribute("aria-current");
     });
     document.querySelectorAll(".panel").forEach(function (p) {
       p.classList.toggle("on", p.id === "panel-" + name);
@@ -47,21 +48,23 @@
     if (all) {
       var next = doc.getElementById("app");
       if (next) document.getElementById("app").replaceWith(next);
-      bind();
       showTab(current());
       fit();
       return;
     }
     document.querySelectorAll("[data-live]").forEach(function (el) {
       var fresh = doc.getElementById(el.id);
-      if (fresh && fresh.innerHTML !== el.innerHTML) el.replaceWith(fresh);
+      // A button asking "Really unlink?" keeps its question until it is answered.
+      if (!fresh || el.querySelector("[data-armed='1']")) return;
+      if (fresh.innerHTML !== el.innerHTML) el.replaceWith(fresh);
     });
-    bind();
     fit();
   }
 
-  // fit asks the window for the height that shows the tallest tab without
-  // scrolling; the window keeps within the screen.
+  // fit asks the window for the height that shows the tallest page without
+  // scrolling, and never less than the default; the window keeps within the
+  // screen.
+  var MIN_HEIGHT = 640;
   var fitted = 0;
   function fit() {
     if (!native) return;
@@ -69,17 +72,15 @@
     var panels = document.querySelectorAll(".panel");
     if (!main || !panels.length) return;
     var on = document.querySelector(".panel.on");
-    main.style.flex = "none";
-    main.style.overflow = "visible";
+    main.classList.add("measure");
     var tallest = 0;
     panels.forEach(function (p) {
       panels.forEach(function (q) { q.classList.toggle("on", q === p); });
       tallest = Math.max(tallest, main.offsetHeight);
     });
     panels.forEach(function (q) { q.classList.toggle("on", q === on); });
-    main.style.flex = "";
-    main.style.overflow = "";
-    var need = Math.ceil(main.offsetTop + tallest);
+    main.classList.remove("measure");
+    var need = Math.max(MIN_HEIGHT, Math.ceil(main.offsetTop + tallest));
     if (need !== fitted) {
       fitted = need;
       win("gsSize", need);
@@ -138,14 +139,6 @@
       .finally(function () { busy = false; });
   }
 
-  function bind() {
-    document.querySelectorAll("form[method=post]").forEach(function (f) {
-      if (f.dataset.bound) return;
-      f.dataset.bound = "1";
-      f.addEventListener("submit", function (ev) { send(f, ev); });
-    });
-  }
-
   function poll() {
     if (document.hidden || busy) return;
     fetch(base, { credentials: "same-origin", cache: "no-store" })
@@ -171,7 +164,7 @@
       if (el) { el.scrollIntoView({ block: "center" }); el.focus(); }
       return;
     }
-    var t = ev.target.closest(".tab[data-tab]");
+    var t = ev.target.closest(".nav[data-tab]");
     if (!t) return;
     ev.preventDefault();
     history.replaceState(null, "", "#" + t.dataset.tab);
@@ -201,7 +194,11 @@
     win("gsDrag");
   });
 
-  bind();
+  // On the document, so parts that poll() replaces need no binding, and stay
+  // equal to the server's copy until something really changed.
+  document.addEventListener("submit", function (ev) { send(ev.target, ev); });
+
+  win("gsReady"); // the window answers with html.round when its corners are round
   showTab(current());
   focusFor(location.hash.slice(1));
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit); else fit();
