@@ -4,7 +4,7 @@
    chosen page's icon, a heading, the primary button); it never glows behind
    words. */
 @font-face { font-family: "Cinzel Decorative"; src: url("fonts/CinzelDecorative-Bold.ttf") format("truetype"); font-weight: 700; }
-@font-face { font-family: "Marcellus"; src: url("fonts/Marcellus-Regular.ttf") format("truetype"); }
+@font-face { font-family: "Guildion Text"; src: url("fonts/GuildionText-Regular.ttf") format("truetype"); }
 
 :root {
   --body: #131211; --rail: #0e0d0c; --well: #0e0d0c; --bannerDark: #0e0d0c;
@@ -23,7 +23,7 @@
 html, body { height: 100%; }
 body {
   margin: 0; overflow: hidden; background: var(--body); color: var(--text);
-  font: 15px/1.4 "Marcellus", Georgia, serif;
+  font: 15px/1.4 "Guildion Text", Georgia, serif;
   -webkit-font-smoothing: antialiased; user-select: none; cursor: default;
 }
 input, code, .sel { user-select: text; }
@@ -52,7 +52,7 @@ html.round .frame::before { border-radius: var(--windowRadius); }
     url("banner.jpg") center / cover var(--bannerDark); }
 .coin { width: 44px; height: 44px; flex: none; }
 h1 { flex: 1; font: 700 23px/1 "Cinzel Decorative", serif; color: var(--title); white-space: nowrap; }
-h1 small { font: 400 17px/1 "Marcellus", serif; color: var(--text); margin-left: 3px; }
+h1 small { font: 400 17px/1 "Guildion Text", serif; color: var(--text); margin-left: 3px; }
 
 /* Window controls, drawn by the page in the app window (html.native): the
    window has no system title bar; the banner is its handle. */
@@ -128,7 +128,7 @@ tbody tr:hover { background: var(--rowHover); }
 /* Fields. */
 label { display: block; margin-bottom: 4px; font-size: 14px; color: var(--textDim); }
 input[type=text] { width: 100%; height: 34px; padding: 0 10px; border-radius: var(--radius); border: 1px solid var(--chromeDim); background: var(--well);
-  color: var(--text); font: 15px "Marcellus", Georgia, serif; outline: none; }
+  color: var(--text); font: 15px "Guildion Text", Georgia, serif; outline: none; }
 input[type=text]::placeholder { color: #857d6f; opacity: 1; }
 input[type=text]:focus { border-color: var(--accent); }
 .fields { display: grid; grid-template-columns: 1.7fr 1fr 1.2fr; gap: 12px; }
@@ -138,7 +138,7 @@ input[type=text]:focus { border-color: var(--accent); }
 
 /* Buttons: primary (gold, dark words) and quiet. */
 .btn { display: inline-flex; align-items: center; justify-content: center; flex: none; height: 31px; padding: 0 15px; border-radius: var(--radius);
-  font: 15px "Marcellus", Georgia, serif; text-decoration: none; white-space: nowrap; cursor: pointer;
+  font: 15px "Guildion Text", Georgia, serif; text-decoration: none; white-space: nowrap; cursor: pointer;
   border: 1px solid var(--quietEdge); background: var(--quiet); color: var(--text); }
 .btn:hover { background: var(--quietOver); }
 .btn:active { background: var(--quietDown); }

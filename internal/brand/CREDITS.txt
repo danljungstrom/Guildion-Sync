@@ -12,5 +12,6 @@ Dane Amacher (pexels.com, photo 21706244, Pexels licence).
 Fonts in internal/localui/assets/fonts/, the Guildion addon's own (from its media/fonts),
 SIL Open Font License 1.1, each licence next to its font (OFL-*.txt):
   Cinzel Decorative Bold, Copyright (c) 2012 Natanael Gama, with Reserved Font Name 'Cinzel'.
-  Marcellus Regular, Copyright (c) 2012 Brian J. Bonislawsky DBA Astigmatic (AOETI),
-  with Reserved Font Name "Marcellus".
+  Guildion Text Regular, a slightly heavier version of Marcellus Regular, Copyright (c) 2012
+  Brian J. Bonislawsky DBA Astigmatic (AOETI), with Reserved Font Name "Marcellus"
+  (licence: OFL-Marcellus.txt).

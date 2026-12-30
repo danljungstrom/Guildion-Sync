@@ -125,4 +125,4 @@ The window follows the addon's side rail look: its colours are the addon's theme
 
 ## Licence
 
-MIT. See [LICENSE](LICENSE). The icon is the Guildion addon's coin, drawn around "Spartan helmet" by Delapouite (game-icons.net, CC BY 3.0); the page icons are by Lorc and Delapouite (game-icons.net, CC BY 3.0); the banner is a photo by Dane Amacher (Pexels licence); the fonts are the addon's Cinzel Decorative and Marcellus (SIL Open Font License 1.1); see [internal/brand/CREDITS.txt](internal/brand/CREDITS.txt).
+MIT. See [LICENSE](LICENSE). The icon is the Guildion addon's coin, drawn around "Spartan helmet" by Delapouite (game-icons.net, CC BY 3.0); the page icons are by Lorc and Delapouite (game-icons.net, CC BY 3.0); the banner is a photo by Dane Amacher (Pexels licence); the fonts are the addon's Cinzel Decorative and Guildion Text, a slightly heavier Marcellus (SIL Open Font License 1.1); see [internal/brand/CREDITS.txt](internal/brand/CREDITS.txt).
