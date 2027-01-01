@@ -506,6 +506,30 @@ func TestProfessionsAndRosterKeepTheirOwnRecords(t *testing.T) {
 	}
 }
 
+func talents(id, data string, at int64) outbox.Entry {
+	return outbox.Entry{ID: id, Kind: outbox.KindTalents, Guild: "Test Guild", Realm: "Testrealm", At: at, Data: data}
+}
+
+func TestTalentsGoUpNewestPerFile(t *testing.T) {
+	site := newFakeSite(t)
+	r := newRig(t, site)
+	// The same fingerprint as a professions export by chance: each kind keeps its own record.
+	r.files["a.lua"] = []outbox.Entry{talents("11111111", "GM1:a old", 100), profs("22222222", "GM1:p", 190), talents("22222222", "GM1:a new", 200)}
+	r.files["b.lua"] = []outbox.Entry{talents("33333333", "GM1:b", 150)}
+	r.pass()
+	r.pass()
+	want := "talents:33333333:GM1:b professions:22222222:GM1:p talents:22222222:GM1:a new"
+	if got := site.ids(); got != want {
+		t.Fatalf("got  %s\nwant %s", got, want)
+	}
+	// The newest leaves the outbox: an older one must not replace it.
+	r.files["a.lua"] = []outbox.Entry{talents("11111111", "GM1:a old", 100)}
+	r.pass()
+	if site.count() != 3 {
+		t.Fatalf("an older export went up: %s", site.ids())
+	}
+}
+
 func TestProfessionsRefusedAreRetriedOnceADay(t *testing.T) {
 	site := newFakeSite(t)
 	site.set(func(int, api.UploadRequest) (int, string, http.Header) {

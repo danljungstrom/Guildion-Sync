@@ -359,11 +359,12 @@ func TestWaitingAndHeldInWords(t *testing.T) {
 		{Kind: "raid", ID: "a1b2c3", Guild: "Mock Guild", Realm: "Testrealm"},
 		{Kind: "raid", ID: "d4e5f6", Guild: "Other", Realm: "Testrealm"},
 		{Kind: "professions", ID: "cccccccc", Guild: "Other", Realm: "Testrealm"},
+		{Kind: "talents", ID: "dddddddd", Guild: "Other", Realm: "Testrealm"},
 		{Kind: "raid", ID: "0a0b0c"},
 	})
 	want := []waitView{
 		{Guild: "Mock Guild", Realm: "Testrealm", What: "The roster and 1 raid log"},
-		{Guild: "Other", Realm: "Testrealm", What: "1 raid log and professions"},
+		{Guild: "Other", Realm: "Testrealm", What: "1 raid log, professions and talents"},
 		{Guild: "Outside a guild", What: "1 raid log"},
 	}
 	if len(got) != len(want) {
@@ -378,10 +379,11 @@ func TestWaitingAndHeldInWords(t *testing.T) {
 		{Kind: "raid", ID: "a1b2c3", Guild: "Mock Guild", Reason: "refused"},
 		{Kind: "guild", ID: "aaaaaaaa", Guild: "Mock Guild", Reason: "rejected", Message: "Roster too large"},
 		{Kind: "professions", ID: "cccccccc", Guild: "Mock Guild", Reason: "refused", Message: "Your account is not in this guild."},
+		{Kind: "talents", ID: "dddddddd", Guild: "Mock Guild", Reason: "rejected"},
 	})
-	if len(h) != 1 || len(h[0].Items) != 3 ||
+	if len(h) != 1 || len(h[0].Items) != 4 ||
 		h[0].Items[2] != (heldItem{What: "Professions", Why: "Your account is not in this guild."}) || h[0].Items[0].What != "Raid log" || !strings.Contains(h[0].Items[0].Why, "lacks the right") ||
-		h[0].Items[1] != (heldItem{What: "Roster", Why: "Roster too large"}) {
+		h[0].Items[3].What != "Talents" || h[0].Items[1] != (heldItem{What: "Roster", Why: "Roster too large"}) {
 		t.Errorf("held = %+v", h)
 	}
 }

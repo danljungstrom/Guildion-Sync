@@ -13,6 +13,7 @@
 //   - professions: as guild, but per SavedVariables file: each WoW account's
 //     file holds its own characters, so one account's export never hides
 //     another's. The site applies it per character.
+//   - talents: as professions.
 //
 // Entries are routed by in-game guild name + realm, case-insensitive, to the
 // linked guild with that name and realm.
@@ -218,8 +219,9 @@ func (e *Engine) Process(ctx context.Context, in Input) Report {
 
 	var actions []*action
 	raidActs := map[string]*action{}
-	newest := map[string]*action{}      // guild key -> newest roster entry
-	newestProfs := map[string]*action{} // guild key|file -> newest professions entry
+	newest := map[string]*action{}        // guild key -> newest roster entry
+	newestProfs := map[string]*action{}   // guild key|file -> newest professions entry
+	newestTalents := map[string]*action{} // the same for talents
 	notLinked := map[string]bool{}
 
 	for _, file := range paths {
@@ -245,10 +247,14 @@ func (e *Engine) Process(ctx context.Context, in Input) Report {
 				if cur := newest[gk]; cur == nil || en.At >= cur.entry.At {
 					newest[gk] = &action{entry: en, gi: gi, key: gk, held: hk}
 				}
-			case outbox.KindProfessions:
+			case outbox.KindProfessions, outbox.KindTalents:
+				byFile := newestProfs
+				if en.Kind == outbox.KindTalents {
+					byFile = newestTalents
+				}
 				pk := gk + "|" + file
-				if cur := newestProfs[pk]; cur == nil || en.At >= cur.entry.At {
-					newestProfs[pk] = &action{entry: en, gi: gi, key: pk, held: hk, files: []string{file}}
+				if cur := byFile[pk]; cur == nil || en.At >= cur.entry.At {
+					byFile[pk] = &action{entry: en, gi: gi, key: pk, held: hk, files: []string{file}}
 				}
 			case outbox.KindRaid:
 				sha := en.SHA()
@@ -286,8 +292,8 @@ func (e *Engine) Process(ctx context.Context, in Input) Report {
 		}
 	}
 
-	// The newest roster (per guild) or professions export (per guild and file)
-	// goes up unless the site already took it or a later one.
+	// The newest roster (per guild) or professions or talents export (per
+	// guild and file) goes up unless the site already took it or a later one.
 	latest := func(records map[string]*store.RosterRecord, pending map[string]*action) {
 		for key, a := range pending {
 			rec := records[key]
@@ -304,6 +310,7 @@ func (e *Engine) Process(ctx context.Context, in Input) Report {
 	}
 	latest(st.Rosters, newest)
 	latest(st.Professions, newestProfs)
+	latest(st.Talents, newestTalents)
 
 	// Oldest first, so the site sees events in the order they happened.
 	sort.SliceStable(actions, func(i, j int) bool {
@@ -437,6 +444,8 @@ func (e *Engine) send(ctx context.Context, st *store.State, now time.Time, g con
 			st.Rosters[a.key] = &store.RosterRecord{ID: en.ID, EntryAt: en.At, At: now}
 		case outbox.KindProfessions:
 			st.Professions[a.key] = &store.RosterRecord{ID: en.ID, EntryAt: en.At, At: now}
+		case outbox.KindTalents:
+			st.Talents[a.key] = &store.RosterRecord{ID: en.ID, EntryAt: en.At, At: now}
 		}
 		delete(st.Held, hk)
 		site.Failures, site.RetryAt, site.LastError, site.LastUpload = 0, time.Time{}, "", now
