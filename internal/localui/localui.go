@@ -372,8 +372,8 @@ func (u *UI) handle(w http.ResponseWriter, r *http.Request, action string) {
 // addon keeps several roster versions, but only the newest is ever sent.
 func waiting(list []upload.Skipped) []waitView {
 	type count struct {
-		w                    waitView
-		raids, roster, profs int
+		w                             waitView
+		raids, roster, profs, talents int
 	}
 	var order []string
 	by := map[string]*count{}
@@ -395,6 +395,8 @@ func waiting(list []upload.Skipped) []waitView {
 			c.roster++
 		case outbox.KindProfessions:
 			c.profs++
+		case outbox.KindTalents:
+			c.talents++
 		}
 	}
 	out := make([]waitView, 0, len(order))
@@ -409,6 +411,9 @@ func waiting(list []upload.Skipped) []waitView {
 		}
 		if c.profs > 0 {
 			parts = append(parts, "professions")
+		}
+		if c.talents > 0 {
+			parts = append(parts, "talents")
 		}
 		if len(parts) == 0 {
 			parts = append(parts, "exports")
@@ -445,6 +450,8 @@ func held(list []upload.Skipped) []heldView {
 			it.What = "Roster"
 		case outbox.KindProfessions:
 			it.What = "Professions"
+		case outbox.KindTalents:
+			it.What = "Talents"
 		}
 		if it.Why == "" {
 			switch s.Reason {

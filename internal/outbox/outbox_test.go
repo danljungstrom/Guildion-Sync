@@ -36,6 +36,9 @@ func TestReadGoldenFixture(t *testing.T) {
 	if !(Entry{Kind: KindProfessions}).Known() {
 		t.Error("professions must be a known kind")
 	}
+	if !(Entry{Kind: KindTalents}).Known() {
+		t.Error("talents must be a known kind")
+	}
 }
 
 func TestParseEdgeCases(t *testing.T) {

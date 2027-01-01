@@ -71,8 +71,8 @@ Authorization: Bearer <token>
 
 | field | content |
 |---|---|
-| `id` | raid: 6 hex digits (the recording's session id; can be reused after old sessions are pruned). guild: 8 hex digits, a fingerprint of the roster content. professions: 8 hex digits, a fingerprint of the export without its time. |
-| `kind` | `"raid"`, `"guild"` or `"professions"`. The app never sends a kind it does not know. |
+| `id` | raid: 6 hex digits (the recording's session id; can be reused after old sessions are pruned). guild: 8 hex digits, a fingerprint of the roster content. professions, talents: 8 hex digits, a fingerprint of the export without its time. |
+| `kind` | `"raid"`, `"guild"`, `"professions"` or `"talents"`. The app never sends a kind it does not know. |
 | `guild`, `realm` | in-game guild name and realm exactly as the addon wrote them (the app does not normalise case or spacing). |
 | `via` | raid only, and only on a recording another guildie's addon handed over in the game: that guildie's name. Left out for the player's own recordings. The site shows it ("passed on by") and does not trust it. |
 | `data` | the addon's export string, unchanged: `GM1:` + base64 of zlib-compressed JSON. Up to about 256 KB, so allow request bodies of 350 KB or more. |
@@ -83,10 +83,10 @@ The app does not decode `data`; the server does, and it is the authority on what
 
 | status | meaning | what the app does |
 |---|---|---|
-| `200`, `data.status` = `"accepted"` | stored (new, or an update of a known raid); for professions also `applied` and `skipped` counts, which the app ignores | remembers it as done; for a raid, shows a desktop notification |
+| `200`, `data.status` = `"accepted"` | stored (new, or an update of a known raid); for professions and talents also `applied` and `skipped` counts, which the app ignores | remembers it as done; for a raid, shows a desktop notification |
 | `200`, `data.status` = `"duplicate"` | the server already has exactly this | remembers it as done; no notification |
 | `401` | token unknown or revoked | marks the guild "Link again" and sends nothing more for it until the user links it again |
-| `403` | the user lacks the permission (raid: `raids.manage`; guild: roster rights; professions: no longer in the guild's Discord; checked live) | lists the entry as "refused" and tries it again once a day; carries on with the guild's other entries |
+| `403` | the user lacks the permission (raid: `raids.manage`; guild: roster rights; professions, talents: no longer in the guild's Discord; checked live) | lists the entry as "refused" and tries it again once a day; carries on with the guild's other entries |
 | `422` | `guild_mismatch`, or `data` cannot be decoded | lists the entry as "rejected" and does not send it again until its `data` changes; carries on with the others |
 | `400`, `413` | malformed or too large | same as `422` |
 | `429` | slow down | stops this guild's uploads and tries again after `Retry-After` (seconds or an HTTP date; capped at 24 h), or after the backoff below if that is longer or the header is missing |
@@ -100,13 +100,14 @@ Notes for the server:
 - **Shared recordings:** newer addons pass raid recordings between guildies in the game. One the player received carries `via` in the outbox, and the app sends it like the player's own, with `via` set. The app keeps it apart by recorder, so the player's own raid and guildies' raids that share an `id` never stand in for each other. The same recording handed over by two guildies goes up once. Whether a member's app may upload raid logs at all is the site's choice (`403` otherwise).
 - **Rosters:** the app sends a guild's newest roster when its `id` differs from the last one this site accepted from this computer. It skips older roster entries the addon still holds. The same roster `id` can come back later (a member leaves and rejoins) and is then sent again; the payload's `takenAt` tells which is newer.
 - **Professions:** as rosters, but per SavedVariables file: each WoW account's file holds its own characters, so the app sends the newest professions export of each guild from each file when its `id` differs from the last one this site accepted from that file. The site applies it per character (the sender's own claimed characters' skills; with `roster.edit` every character's recipes) and answers `duplicate` for the entry the token sent last.
+- **Talents:** sent as professions are. The export holds the builds of the player's own characters, of guildies read nearby and of those traded between guildies' addons, each with the time it was read. The site applies it per character, newest reading first: a member's upload updates only their own characters, one from a `roster.edit` holder every character.
 - Order: within one guild the app sends oldest first (by the addon's `at` stamp), one request at a time.
 - A `403` should not depend on the entry alone if it can be helped: after a role is granted the app's daily retry picks the entry up, and linking again (by anyone) retries refused entries at once.
 
 ## What the app keeps
 
 - The token: in the OS keychain (Secret Service / Windows Credential Manager) under service `guildion-sync`, account = the site URL; in `tokens.json` (mode 0600) in the settings folder when no keychain answers or `"tokenStore": "file"` is set. Never in `config.json`, `state.json` or a log line.
-- `state.json`: per site and raid the SHA-256 of each accepted `data`, per site and guild the last accepted roster id, per site, guild and SavedVariables file the last accepted professions id, refused/rejected entries per site with the server's `code` and `error`, and per site the backoff. One site's answers never decide what another site gets. No export data, no tokens.
+- `state.json`: per site and raid the SHA-256 of each accepted `data`, per site and guild the last accepted roster id, per site, guild and SavedVariables file the last accepted professions id and talents id, refused/rejected entries per site with the server's `code` and `error`, and per site the backoff. One site's answers never decide what another site gets. No export data, no tokens.
 
 ## Open questions for PR 2
 

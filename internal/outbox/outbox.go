@@ -20,6 +20,7 @@ const (
 	KindRaid        = "raid"
 	KindGuild       = "guild"
 	KindProfessions = "professions"
+	KindTalents     = "talents"
 )
 
 // Global is the saved variable both the release and the test build write.
@@ -31,7 +32,7 @@ const MaxFileSize = 64 << 20
 
 // Entry is one finished export.
 type Entry struct {
-	ID    string // raid: 6 hex digits; guild, professions: 8 hex fingerprint
+	ID    string // raid: 6 hex digits; guild, professions, talents: 8 hex fingerprint
 	Kind  string
 	Guild string // "" for a raid recorded outside a guild
 	Realm string
@@ -59,7 +60,11 @@ func (e Entry) RecordKey() string {
 
 // Known reports whether the app uploads this kind.
 func (e Entry) Known() bool {
-	return e.Kind == KindRaid || e.Kind == KindGuild || e.Kind == KindProfessions
+	switch e.Kind {
+	case KindRaid, KindGuild, KindProfessions, KindTalents:
+		return true
+	}
+	return false
 }
 
 // SHA is the hex SHA-256 of Data.
